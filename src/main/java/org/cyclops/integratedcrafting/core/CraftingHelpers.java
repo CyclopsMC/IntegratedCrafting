@@ -697,25 +697,6 @@ public class CraftingHelpers {
      * @param craftingJobDependencyGraph The crafting job dependency graph.
      * @param allowDistribution          If the crafting jobs are allowed to be split over multiple crafting interfaces.
      * @param initiator                  Optional UUID of the initiator.
-     * @throws UnavailableCraftingInterfacesException If no crafting interfaces were available.
-     */
-    @Deprecated // TODO: rm in next major
-    public static void scheduleCraftingJobs(ICraftingNetwork craftingNetwork,
-                                            Function<IngredientComponent<?, ?>, IIngredientComponentStorage> storageGetter,
-                                            CraftingJobDependencyGraph craftingJobDependencyGraph,
-                                            boolean allowDistribution,
-                                            @Nullable UUID initiator) throws UnavailableCraftingInterfacesException {
-        scheduleCraftingJobs(craftingNetwork, storageGetter, craftingJobDependencyGraph, allowDistribution, initiator, false);
-    }
-
-    /**
-     * Schedule all crafting jobs in the given dependency graph in the given network.
-     *
-     * @param craftingNetwork            The target crafting network.
-     * @param storageGetter              The storage getter.
-     * @param craftingJobDependencyGraph The crafting job dependency graph.
-     * @param allowDistribution          If the crafting jobs are allowed to be split over multiple crafting interfaces.
-     * @param initiator                  Optional UUID of the initiator.
      * @param notifyInitiator            If the initiator wants to be notified when the jobs are completed.
      * @throws UnavailableCraftingInterfacesException If no crafting interfaces were available.
      */
@@ -804,7 +785,7 @@ public class CraftingHelpers {
 
             ICraftingNetwork craftingNetwork = getCraftingNetworkChecked(network);
 
-            scheduleCraftingJobs(craftingNetwork, getNetworkStorageGetter(network, channel, false), dependencyGraph, allowDistribution, initiator);
+            scheduleCraftingJobs(craftingNetwork, getNetworkStorageGetter(network, channel, false), dependencyGraph, allowDistribution, initiator, false);
 
             return craftingJob;
         } catch (UnknownCraftingRecipeException | RecursiveCraftingRecipeException | UnavailableCraftingInterfacesException e) {
@@ -837,7 +818,7 @@ public class CraftingHelpers {
 
             ICraftingNetwork craftingNetwork = getCraftingNetworkChecked(network);
 
-            scheduleCraftingJobs(craftingNetwork, getNetworkStorageGetter(network, channel, false), dependencyGraph, allowDistribution, initiator);
+            scheduleCraftingJobs(craftingNetwork, getNetworkStorageGetter(network, channel, false), dependencyGraph, allowDistribution, initiator, false);
 
             return craftingJob;
         } catch (RecursiveCraftingRecipeException | FailedCraftingRecipeException | UnavailableCraftingInterfacesException e) {

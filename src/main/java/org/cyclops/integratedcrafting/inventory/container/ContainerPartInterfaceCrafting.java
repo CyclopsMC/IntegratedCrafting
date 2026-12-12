@@ -97,7 +97,7 @@ public class ContainerPartInterfaceCrafting<P extends PartTypeInterfaceCraftingV
     }
 
     @Override
-    protected Slot createNewSlot(Container inventory, int index, int x, int y) {
+    protected Slot createNewSlot(Container inventory, int index, int x, int y, Slot.Section section) {
         if (inventory instanceof SimpleInventory) {
             return new SlotVariable(inventory, index, x, y) {
                 @Override
@@ -109,7 +109,7 @@ public class ContainerPartInterfaceCrafting<P extends PartTypeInterfaceCraftingV
                 }
             };
         }
-        return super.createNewSlot(inventory, index, x, y);
+        return super.createNewSlot(inventory, index, x, y, section);
     }
 
     @Override

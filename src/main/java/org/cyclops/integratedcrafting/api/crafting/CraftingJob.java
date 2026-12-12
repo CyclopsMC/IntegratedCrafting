@@ -294,7 +294,7 @@ public class CraftingJob {
         IRecipeDefinition recipe = IRecipeDefinition.deserialize(valueInput.child("recipe").orElseThrow());
         int amount = valueInput.getInt("amount").orElseThrow();
         IMixedIngredients ingredientsStorage = IMixedIngredients.deserialize(valueInput.child("ingredientsStorage").orElseThrow());
-        IMixedIngredients ingredientsStorageBuffer = valueInput.child("ingredientsStorageBuffer").map(IMixedIngredients::deserialize).orElseGet(() -> new MixedIngredients(Maps.newIdentityHashMap())); // TODO: rm backwards-compat in nextmajor (use orElseThrow)
+        IMixedIngredients ingredientsStorageBuffer = IMixedIngredients.deserialize(valueInput.child("ingredientsStorageBuffer").orElseThrow());
         CraftingJob craftingJob = new CraftingJob(id, channel, recipe, amount, ingredientsStorage);
         for (int dependency : valueInput.getIntArray("dependencies").orElseThrow()) {
             craftingJob.dependencyCraftingJobs.add(dependency);
@@ -305,7 +305,7 @@ public class CraftingJob {
         Map<IngredientComponent<?, ?>, MissingIngredients<?, ?>> lastMissingIngredients = MissingIngredients
                 .deserialize(valueInput.child("lastMissingIngredients").orElseThrow());
         craftingJob.setLastMissingIngredients(lastMissingIngredients);
-        craftingJob.setAmountTotal(valueInput.getIntOr("amountTotal", amount)); // TODO: rm backwards-compat in next major
+        craftingJob.setAmountTotal(valueInput.getInt("amountTotal").orElseThrow());
         craftingJob.setStartTick(valueInput.getLong("startTick").orElseThrow());
         craftingJob.setInvalidInputs(valueInput.getBooleanOr("invalidInputs", false));
         valueInput.getString("initiatorUuid").ifPresent(craftingJob::setInitiatorUuid);

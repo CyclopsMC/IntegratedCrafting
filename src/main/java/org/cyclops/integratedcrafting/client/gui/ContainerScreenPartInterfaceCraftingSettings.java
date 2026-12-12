@@ -206,29 +206,31 @@ public class ContainerScreenPartInterfaceCraftingSettings extends ContainerScree
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
-        super.extractBackground(guiGraphics, mouseX, mouseY, partialTicks);
+    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+        super.extractBackground(guiGraphics);
 
         guiGraphics.text(font, IModHelpers.get().getL10NHelpers().localize("gui.integrateddynamics.partsettings.side"), leftPos + 8, topPos + 12, IModHelpers.get().getBaseHelpers().RGBAToInt(0, 0, 0, 255), false);
-        ingredientComponentSideSelector.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
-        dropdownFieldSide.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
+        ingredientComponentSideSelector.extractRenderState(guiGraphics);
+        dropdownFieldSide.extractRenderState(guiGraphics);
 
         guiGraphics.text(font, IModHelpers.get().getL10NHelpers().localize("gui.integratedcrafting.partsettings.channel.interface"),
                 leftPos + 8, topPos + 137, ARGB.opaque(0), false);
-        numberFieldChannelInterfaceCrafting.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
+        numberFieldChannelInterfaceCrafting.extractRenderState(guiGraphics);
 
         guiGraphics.text(font, IModHelpers.get().getL10NHelpers().localize("gui.integratedcrafting.partsettings.craftingcheckdisabled"),
                 leftPos + 8, topPos + 152, ARGB.opaque(0), false);
-        checkboxFieldDisabledCraftingCheck.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
+        checkboxFieldDisabledCraftingCheck.extractRenderState(guiGraphics);
 
         guiGraphics.text(font, IModHelpers.get().getL10NHelpers().localize("gui.integratedcrafting.partsettings.blockingmode"),
                 leftPos + 8, topPos + 162, ARGB.opaque(0), false);
-        checkboxFieldBlockingMode.extractRenderState(guiGraphics, mouseX, mouseY, partialTicks);
+        checkboxFieldBlockingMode.extractRenderState(guiGraphics);
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
-        super.extractLabels(guiGraphics, mouseX, mouseY);
+    protected void extractLabels(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
+        super.extractLabels(guiGraphics);
 
         if (getMenu().getPartType().supportsOffsets() && isHovering(-20, 10, 18, 18, mouseX, mouseY)) {
             drawTooltip(Lists.newArrayList(Component.translatable("gui.integrateddynamics.part_offsets")),

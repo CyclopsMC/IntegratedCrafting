@@ -2,13 +2,14 @@ package org.cyclops.integratedcrafting.command;
 
 import com.google.common.collect.Lists;
 import com.mojang.brigadier.Command;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.IntegerArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -57,12 +58,12 @@ public class CommandGenerateCrafting implements Command<CommandSourceStack> {
 
     public static LiteralArgumentBuilder<CommandSourceStack> make() {
         LiteralArgumentBuilder<CommandSourceStack> builder = Commands.literal("generatecrafting")
-                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS));
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS));
 
         // Add the preset subcommand with optional size argument
-        builder.then(Commands.argument("preset", new ArgumentTypeEnum(CraftingPreset.class))
+        builder.then(Commands.argument("preset", new ArgumentTypeEnum<>(CraftingPreset.class).toBrigadier())
                 .executes(new CommandGenerateCraftingExecutor(true, false))
-                .then(Commands.argument("size", IntegerArgumentType.integer(1, 100))
+                .then(Commands.argument("size", IntegerArgument.integer(1, 100))
                         .executes(new CommandGenerateCraftingExecutor(true, true))));
 
         return builder;
@@ -134,7 +135,7 @@ public class CommandGenerateCrafting implements Command<CommandSourceStack> {
             CraftingPreset preset = ArgumentTypeEnum.getValue(context, "preset", CraftingPreset.class);
             ServerLevel level = context.getSource().getLevel();
             BlockPos playerPos = BlockPos.containing(context.getSource().getPosition());
-            int size = hasSize ? IntegerArgumentType.getInteger(context, "size") : getDefaultSize(preset);
+            int size = hasSize ? IntegerArgument.getInteger(context, "size") : getDefaultSize(preset);
 
             if (preset == CraftingPreset.CLEAR) {
                 context.getSource().sendSuccess(

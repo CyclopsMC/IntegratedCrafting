@@ -49,7 +49,7 @@ public class CraftingProcessOverrideCraftingTable implements ICraftingProcessOve
 
     @Override
     public boolean isApplicable(PartPos target) {
-        return target.getPos().getLevel(true).getBlockState(target.getPos().getBlockPos()).is(Tags.Blocks.PLAYER_WORKSTATIONS_CRAFTING_TABLES);
+        return target.getPos().getLevel(true).getBlockState(target.getPos().getBlockPos()).is(Tags.BlockItems.PLAYER_WORKSTATIONS_CRAFTING_TABLES.block());
     }
 
     @Override
