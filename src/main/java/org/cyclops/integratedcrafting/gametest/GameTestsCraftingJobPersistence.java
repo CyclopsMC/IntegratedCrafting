@@ -1,7 +1,9 @@
 package org.cyclops.integratedcrafting.gametest;
 
+import com.google.common.collect.Maps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.ItemStack;
@@ -14,8 +16,12 @@ import net.minecraft.world.level.storage.TagValueOutput;
 import org.apache.commons.lang3.tuple.Triple;
 import org.cyclops.commoncapabilities.IngredientComponents;
 import org.cyclops.commoncapabilities.api.capability.itemhandler.ItemMatch;
+import org.cyclops.commoncapabilities.api.capability.recipehandler.IRecipeDefinition;
+import org.cyclops.commoncapabilities.api.capability.recipehandler.RecipeDefinition;
 import org.cyclops.commoncapabilities.api.ingredient.IPrototypedIngredient;
 import org.cyclops.commoncapabilities.api.ingredient.IngredientComponent;
+import org.cyclops.commoncapabilities.api.ingredient.IngredientInstanceWrapper;
+import org.cyclops.commoncapabilities.api.ingredient.MixedIngredients;
 import org.cyclops.cyclopscore.gametest.GameTest;
 import org.cyclops.integratedcrafting.Reference;
 import org.cyclops.integratedcrafting.api.crafting.CraftingJob;
@@ -88,12 +94,9 @@ public class GameTestsCraftingJobPersistence {
                 return;
             }
 
-            TagValueOutput valueOutput = TagValueOutput.createWithContext(ProblemReporter.DISCARDING,
-                    helper.getLevel().registryAccess());
-            interfaceState.serialize(valueOutput);
             PartTypeInterfaceCrafting.State loadedState = new PartTypeInterfaceCrafting.State();
             loadedState.deserialize(TagValueInput.create(ProblemReporter.DISCARDING,
-                    helper.getLevel().registryAccess(), valueOutput.buildResult()));
+                    helper.getLevel().registryAccess(), serialize(helper, interfaceState)));
 
             CraftingJobHandler handler = interfaceState.getCraftingJobHandler();
             CraftingJobHandler loadedHandler = loadedState.getCraftingJobHandler();
@@ -107,6 +110,48 @@ public class GameTestsCraftingJobPersistence {
                     "Start tick of the processing job");
             helper.succeed();
         });
+    }
+
+    /**
+     * Finished jobs, running amounts of non-blocking jobs and buffered outputs must survive a save and load.
+     */
+    @GameTest(template = TEMPLATE_EMPTY)
+    public void testFinishedAndNonBlockingCraftingJobsArePersisted(GameTestHelper helper) {
+        PartTypeInterfaceCrafting.State state = new PartTypeInterfaceCrafting.State();
+        CraftingJobHandler handler = state.getCraftingJobHandler();
+        handler.setBlockingJobsMode(false);
+        CraftingJob pendingJob = createJob(1);
+        CraftingJob finishedJob = createJob(2);
+        handler.scheduleCraftingJob(pendingJob);
+        handler.scheduleCraftingJob(finishedJob);
+        handler.onCraftingJobFinished(finishedJob);
+        state.getInventoryOutputBuffer().add(new IngredientInstanceWrapper<>(IngredientComponents.ITEMSTACK, new ItemStack(Items.IRON_INGOT, 3)));
+
+        CompoundTag tag = serialize(helper, state);
+        PartTypeInterfaceCrafting.State loadedState = new PartTypeInterfaceCrafting.State();
+        loadedState.deserialize(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), tag));
+
+        CraftingJobHandler loadedHandler = loadedState.getCraftingJobHandler();
+        helper.assertFalse(loadedHandler.isBlockingJobsMode(), "The non-blocking mode was not persisted");
+        assertJobsEqual(helper, "pending", handler.getPendingCraftingJobs(), loadedHandler.getPendingCraftingJobs());
+        helper.assertTrue(loadedHandler.getAllCraftingJobs().containsKey(finishedJob.getId()), "The finished job was not persisted");
+        helper.assertValueEqual(loadedState.getInventoryOutputBuffer().size(), 1, "Number of buffered outputs");
+        // Saving again must give the same data, which also covers the running amounts of non-blocking jobs
+        helper.assertValueEqual(serialize(helper, loadedState), tag, "Re-saved state");
+        helper.succeed();
+    }
+
+    protected static CraftingJob createJob(int id) {
+        IRecipeDefinition recipe = new RecipeDefinition(Maps.newIdentityHashMap(),
+                new MixedIngredients(Maps.newIdentityHashMap()));
+        return new CraftingJob(id, IPositionedAddonsNetwork.DEFAULT_CHANNEL, recipe, 2, new MixedIngredients(Maps.newIdentityHashMap()));
+    }
+
+    protected static CompoundTag serialize(GameTestHelper helper, PartTypeInterfaceCrafting.State state) {
+        TagValueOutput valueOutput = TagValueOutput.createWithContext(ProblemReporter.DISCARDING,
+                helper.getLevel().registryAccess());
+        state.serialize(valueOutput);
+        return valueOutput.buildResult();
     }
 
     protected static void assertJobsEqual(GameTestHelper helper, String type, Collection<CraftingJob> expected,
