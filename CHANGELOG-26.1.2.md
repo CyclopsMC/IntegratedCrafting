@@ -1,8 +1,15 @@
 # Changelog for Minecraft 26.1.2
 All notable changes to this project will be documented in this file.
 
+<a name="26.1.2-1.8.3"></a>
+## [26.1.2-1.8.3](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.2...26.1.2-1.8.3) - 2026-12-13 14:28:03
+
+
+### Fixed
+* Fix crafting interface blocking mode being reset on chunk reload (#265)
+
 <a name="26.1.2-1.8.2"></a>
-## [26.1.2-1.8.2](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.1...26.1.2-1.8.2) - 2026-11-21 14:58:11
+## [26.1.2-1.8.2](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.1...26.1.2-1.8.2) - 2026-11-21 14:58:11 +0100
 
 
 ### Fixed
