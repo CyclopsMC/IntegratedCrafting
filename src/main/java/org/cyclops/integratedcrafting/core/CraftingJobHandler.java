@@ -154,6 +154,8 @@ public class CraftingJobHandler {
     }
 
     public void deserialize(ValueInput valueInput) {
+        this.blockingJobsMode = valueInput.getBooleanOr("blockingJobsMode", this.blockingJobsMode);
+
         ValueInput.ValueInputList processingCraftingJobs = valueInput.childrenList("processingCraftingJobs").orElseThrow();
         for (ValueInput entryTag : processingCraftingJobs) {
             List<Map<IngredientComponent<?, ?>, List<IPrototypedIngredient<?, ?>>>> pendingIngredientInstanceEntries = Lists.newArrayList();
