@@ -3,7 +3,7 @@ package org.cyclops.integratedcrafting.inventory.container;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -331,7 +331,7 @@ public class ContainerPartInterfaceCraftingAttunedRecipes extends ScrollingInven
      * @param partState An attuned crafting interface part state.
      */
     public static void writeRecipes(RegistryFriendlyByteBuf packetBuffer, PartTypeInterfaceCraftingAttuned.State partState) {
-        HolderLookup.Provider lookupProvider = packetBuffer.registryAccess();
+        HolderGetter.Provider lookupProvider = packetBuffer.registries();
 
         packetBuffer.writeVarInt(partState.getRecipesVersion());
 
@@ -366,7 +366,7 @@ public class ContainerPartInterfaceCraftingAttunedRecipes extends ScrollingInven
     }
 
     public static GuiRecipes readRecipes(RegistryFriendlyByteBuf packetBuffer, Player player) {
-        HolderLookup.Provider lookupProvider = packetBuffer.registryAccess();
+        HolderGetter.Provider lookupProvider = packetBuffer.registries();
 
         int recipesVersion = packetBuffer.readVarInt();
 

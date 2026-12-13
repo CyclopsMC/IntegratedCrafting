@@ -54,8 +54,8 @@ public class ContainerScreenPartInterfaceCrafting extends ContainerScreenExtende
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
-        super.extractBackground(guiGraphics, mouseX, mouseY, partialTicks);
+    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+        super.extractBackground(guiGraphics);
 
         int y = topPos + 42;
         int slotsX = ContainerPartInterfaceCrafting.getVariableSlotsX(getMenu().getContainerInventory().getContainerSize());
@@ -69,7 +69,9 @@ public class ContainerScreenPartInterfaceCrafting extends ContainerScreenExtende
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
         // Shrink the title if it would otherwise run into the settings button,
         // as part names vary in length across part types and translations.
         int titleMaxWidth = BUTTON_SETTINGS_X - this.titleLabelX - 2;

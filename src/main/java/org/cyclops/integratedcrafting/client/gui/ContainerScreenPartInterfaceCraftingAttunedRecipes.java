@@ -16,7 +16,6 @@ import net.minecraft.network.chat.FormattedText;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.ARGB;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.tooltip.TooltipComponent;
 import net.minecraft.world.item.Item;
@@ -232,7 +231,7 @@ public class ContainerScreenPartInterfaceCraftingAttunedRecipes extends Containe
         if (this.draggedRecipes != null && mouse.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             // The mouse can move over several cells between two events,
             // so the whole path since the previous position is walked over.
-            int steps = Mth.clamp((int) Math.ceil(Math.max(Math.abs(dragX), Math.abs(dragY)) / DRAG_STEP),
+            int steps = Math.clamp((int) Math.ceil(Math.max(Math.abs(dragX), Math.abs(dragY)) / DRAG_STEP),
                     1, MAX_DRAG_STEPS);
             for (int step = 1; step <= steps; step++) {
                 applyDragAt(mouse.x() - dragX * (steps - step) / steps, mouse.y() - dragY * (steps - step) / steps);
@@ -296,13 +295,15 @@ public class ContainerScreenPartInterfaceCraftingAttunedRecipes extends Containe
         if (time - this.lastToggleSoundTime >= TOGGLE_SOUND_INTERVAL) {
             this.lastToggleSoundTime = time;
             Minecraft.getInstance().getSoundManager()
-                    .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+                    .play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
         }
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY, float partialTicks) {
-        super.extractBackground(guiGraphics, mouseX, mouseY, partialTicks);
+    public void extractBackground(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
+        super.extractBackground(guiGraphics);
 
         IModHelpers.get().getRenderHelpers().drawScaledCenteredString(guiGraphics, font,
                 this.title.getString(), this.leftPos + this.offsetX + 6, this.topPos + this.offsetY + 10, 70,
@@ -344,7 +345,9 @@ public class ContainerScreenPartInterfaceCraftingAttunedRecipes extends Containe
     }
 
     @Override
-    protected void extractLabels(GuiGraphicsExtractor guiGraphics, int mouseX, int mouseY) {
+    protected void extractLabels(GuiGraphicsExtractor guiGraphics) {
+        int mouseX = guiGraphics.mouseX();
+        int mouseY = guiGraphics.mouseY();
         // The tooltip is hidden while dragging, as it would cover the cells that are being dragged over
         if (this.draggedRecipes == null) {
             IRecipeDefinition recipe = getRecipeAt(mouseX, mouseY);

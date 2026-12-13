@@ -3,7 +3,7 @@ package org.cyclops.integratedcrafting.client.gui.tooltip;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.screens.inventory.tooltip.ClientTooltipComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
@@ -62,7 +62,7 @@ public class ClientRecipeInputsTooltip implements ClientTooltipComponent {
             List<IPrototypedIngredient<?, ?>> alternatives = this.inputs.get(i);
             int slotX = x + (i % this.columns) * SLOT_WIDTH;
             int slotY = y + (i / this.columns) * SLOT_HEIGHT;
-            guiGraphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_SPRITE, slotX, slotY, SLOT_WIDTH, SLOT_HEIGHT);
+            guiGraphics.blitSprite(GuiPipeline.TEXTURED, SLOT_SPRITE, slotX, slotY, SLOT_WIDTH, SLOT_HEIGHT);
             // Cycle over the alternatives of this input
             drawIngredient(guiGraphics, font, alternatives.get(tick % alternatives.size()), slotX + 1, slotY + 1);
         }
