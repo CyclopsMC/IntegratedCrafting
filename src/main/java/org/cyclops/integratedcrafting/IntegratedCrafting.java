@@ -30,6 +30,7 @@ import org.cyclops.integratedcrafting.gametest.GameTestsAttunedTarget;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingInterfaceTargetMachine;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobDependencies;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobFinishedEvent;
+import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobPersistence;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraft;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftBlockedOutput;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftBusyTarget;
@@ -163,6 +164,7 @@ public class IntegratedCrafting extends ModBaseNeoForge<IntegratedCrafting> {
                 GameTestsCraftingInterfaceTargetMachine.class,
                 GameTestsCraftingJobDependencies.class,
                 GameTestsCraftingJobFinishedEvent.class,
+                GameTestsCraftingJobPersistence.class,
                 GameTestsItemsCraft.class,
                 GameTestsItemsCraftBlockedOutput.class,
                 GameTestsItemsCraftBusyTarget.class,
