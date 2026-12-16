@@ -40,6 +40,7 @@ import java.util.Map;
 import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedCrafting.describeContainer;
 import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedCrafting.describeCraftingState;
 import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedCrafting.enableRecipeInWriter;
+import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedCrafting.placeItemInterface;
 import static org.cyclops.integrateddynamics.gametest.GameTestHelpersIntegratedDynamics.createVariableForValue;
 
 /**
@@ -68,7 +69,7 @@ public class GameTestsItemsCraftNonBlockingInsertFailure {
 
         // Storage
         helper.setBlock(POS, RegistryEntries.BLOCK_CABLE.value());
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(POS), Direction.EAST, org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM.getItem()));
+        placeItemInterface(helper, POS, Direction.EAST);
         helper.setBlock(POS.east(), Blocks.CHEST);
         ChestBlockEntity chest = helper.getBlockEntity(POS.east());
         chest.setItem(0, new ItemStack(Items.COBBLESTONE, amount * 2));
@@ -150,7 +151,7 @@ public class GameTestsItemsCraftNonBlockingInsertFailure {
 
         // Storage
         helper.setBlock(POS, RegistryEntries.BLOCK_CABLE.value());
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(POS), Direction.EAST, org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM.getItem()));
+        placeItemInterface(helper, POS, Direction.EAST);
         helper.setBlock(POS.east(), Blocks.CHEST);
         ChestBlockEntity chest = helper.getBlockEntity(POS.east());
         for (int i = 0; i < amount; i++) {

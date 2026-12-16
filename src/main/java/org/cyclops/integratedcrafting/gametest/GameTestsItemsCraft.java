@@ -42,7 +42,6 @@ import org.cyclops.integrateddynamics.api.part.write.IPartStateWriter;
 import org.cyclops.integrateddynamics.core.block.IgnoredBlockStatus;
 import org.cyclops.integrateddynamics.core.evaluate.operator.CurriedOperator;
 import org.cyclops.integrateddynamics.core.evaluate.operator.Operators;
-import org.cyclops.integrateddynamics.core.evaluate.variable.ValueObjectTypeItemStack;
 import org.cyclops.integrateddynamics.core.evaluate.variable.ValueObjectTypeRecipe;
 import org.cyclops.integrateddynamics.core.evaluate.variable.ValueTypeBoolean;
 import org.cyclops.integrateddynamics.core.evaluate.variable.ValueTypeOperator;
@@ -50,7 +49,6 @@ import org.cyclops.integrateddynamics.core.evaluate.variable.ValueTypes;
 import org.cyclops.integrateddynamics.core.evaluate.variable.Variable;
 import org.cyclops.integrateddynamics.core.helper.NetworkHelpers;
 import org.cyclops.integrateddynamics.core.helper.PartHelpers;
-import org.cyclops.integratedtunnels.part.aspect.TunnelAspects;
 
 import java.util.Iterator;
 import java.util.List;
@@ -570,9 +568,8 @@ public class GameTestsItemsCraft {
         // Extract all items from storage chest
         helper.setBlock(positions.chest().south(), RegistryEntries.BLOCK_CABLE.value());
         helper.setBlock(positions.chest().south().south(), Blocks.CHEST);
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(positions.chest().south()), Direction.SOUTH, org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM.getItem()));
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(positions.chest().south()), Direction.NORTH, org.cyclops.integratedtunnels.part.PartTypes.IMPORTER_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.IMPORTER_ITEM.getItem()));
-        placeVariableInWriter(helper.getLevel(), PartPos.of(helper.getLevel(), helper.absolutePos(positions.chest().south()), Direction.NORTH), TunnelAspects.Write.Item.ITEMSTACK_IMPORT, createVariableForValue(helper.getLevel(), ValueTypes.OBJECT_ITEMSTACK, ValueObjectTypeItemStack.ValueItemStack.of(new ItemStack(Items.OAK_PLANKS))));
+        placeItemInterface(helper, positions.chest().south(), Direction.SOUTH);
+        placeItemImporter(helper, positions.chest().south(), Direction.NORTH, new ItemStack(Items.OAK_PLANKS));
 
         helper.succeedWhen(() -> {
             // Check crafting interface state
@@ -603,8 +600,7 @@ public class GameTestsItemsCraft {
         // Extract all items from the network
         helper.setBlock(positions.chest().south().west(), RegistryEntries.BLOCK_CABLE.value());
         helper.setBlock(positions.chest().south().west().south(), Blocks.CHEST);
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(positions.chest().south().west()), Direction.SOUTH, org.cyclops.integratedtunnels.part.PartTypes.EXPORTER_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.EXPORTER_ITEM.getItem()));
-        placeVariableInWriter(helper.getLevel(), PartPos.of(helper.getLevel(), helper.absolutePos(positions.chest().south().west()), Direction.SOUTH), TunnelAspects.Write.Item.ITEMSTACK_EXPORT, createVariableForValue(helper.getLevel(), ValueTypes.OBJECT_ITEMSTACK, ValueObjectTypeItemStack.ValueItemStack.of(new ItemStack(Items.OAK_PLANKS))));
+        placeItemExporter(helper, positions.chest().south().west(), Direction.SOUTH, new ItemStack(Items.OAK_PLANKS));
 
         helper.succeedWhen(() -> {
             // Check crafting interface state
@@ -635,9 +631,8 @@ public class GameTestsItemsCraft {
         // Extract all items from storage chest
         helper.setBlock(positions.chest().south(), RegistryEntries.BLOCK_CABLE.value());
         helper.setBlock(positions.chest().south().south(), Blocks.CHEST);
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(positions.chest().south()), Direction.SOUTH, org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM.getItem()));
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(positions.chest().south()), Direction.NORTH, org.cyclops.integratedtunnels.part.PartTypes.IMPORTER_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.IMPORTER_ITEM.getItem()));
-        placeVariableInWriter(helper.getLevel(), PartPos.of(helper.getLevel(), helper.absolutePos(positions.chest().south()), Direction.NORTH), TunnelAspects.Write.Item.ITEMSTACK_IMPORT, createVariableForValue(helper.getLevel(), ValueTypes.OBJECT_ITEMSTACK, ValueObjectTypeItemStack.ValueItemStack.of(new ItemStack(Items.IRON_INGOT))));
+        placeItemInterface(helper, positions.chest().south(), Direction.SOUTH);
+        placeItemImporter(helper, positions.chest().south(), Direction.NORTH, new ItemStack(Items.IRON_INGOT));
 
         helper.succeedWhen(() -> {
             // Check crafting interface state
@@ -669,8 +664,7 @@ public class GameTestsItemsCraft {
         // Extract all items from the network
         helper.setBlock(positions.chest().south().west(), RegistryEntries.BLOCK_CABLE.value());
         helper.setBlock(positions.chest().south().west().south(), Blocks.CHEST);
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(positions.chest().south().west()), Direction.SOUTH, org.cyclops.integratedtunnels.part.PartTypes.EXPORTER_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.EXPORTER_ITEM.getItem()));
-        placeVariableInWriter(helper.getLevel(), PartPos.of(helper.getLevel(), helper.absolutePos(positions.chest().south().west()), Direction.SOUTH), TunnelAspects.Write.Item.ITEMSTACK_EXPORT, createVariableForValue(helper.getLevel(), ValueTypes.OBJECT_ITEMSTACK, ValueObjectTypeItemStack.ValueItemStack.of(new ItemStack(Items.IRON_INGOT))));
+        placeItemExporter(helper, positions.chest().south().west(), Direction.SOUTH, new ItemStack(Items.IRON_INGOT));
 
         helper.succeedWhen(() -> {
             // Check crafting interface state
