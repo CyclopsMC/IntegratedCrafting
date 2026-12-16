@@ -47,12 +47,14 @@ import org.cyclops.integrateddynamics.api.evaluate.variable.IVariable;
 import org.cyclops.integrateddynamics.api.evaluate.variable.ValueDeseralizationContext;
 import org.cyclops.integrateddynamics.api.network.INetwork;
 import org.cyclops.integrateddynamics.api.network.IPartNetwork;
+import org.cyclops.integrateddynamics.api.network.event.INetworkEvent;
 import org.cyclops.integrateddynamics.api.part.IPartContainer;
 import org.cyclops.integrateddynamics.api.part.PartPos;
 import org.cyclops.integrateddynamics.api.part.PartTarget;
 import org.cyclops.integrateddynamics.core.evaluate.InventoryVariableEvaluator;
 import org.cyclops.integrateddynamics.core.helper.NetworkHelpers;
 import org.cyclops.integrateddynamics.core.helper.PartHelpers;
+import org.cyclops.integrateddynamics.core.network.event.VariableContentsUpdatedEvent;
 import org.cyclops.integrateddynamics.core.part.PartTypeBase;
 import org.cyclops.integrateddynamics.core.part.event.PartVariableDrivenVariableContentsUpdatedEvent;
 
@@ -151,6 +153,14 @@ public abstract class PartTypeInterfaceCraftingVariableBase<P extends PartTypeIn
     }
 
     @Override
+    protected Map<Class<? extends INetworkEvent>, IEventAction> constructNetworkEventActions() {
+        Map<Class<? extends INetworkEvent>, IEventAction> actions = super.constructNetworkEventActions();
+        IEventAction<P, S, INetworkEvent> variableContentsUpdatedAction = (network, target, state, event) -> state.onVariableContentsUpdated();
+        actions.put(VariableContentsUpdatedEvent.class, variableContentsUpdatedAction);
+        return actions;
+    }
+
+    @Override
     public void update(INetwork network, IPartNetwork partNetwork, PartTarget target, S state) {
         super.update(network, partNetwork, target, state);
 
@@ -228,6 +238,8 @@ public abstract class PartTypeInterfaceCraftingVariableBase<P extends PartTypeIn
         private final Int2ObjectMap<MutableComponent> recipeSlotMessages;
         private final Int2BooleanMap recipeSlotValidated;
         private final IntSet delayedRecipeReloads;
+        // Slots with a variable that could not be resolved, so they have no invalidation listener to trigger a reload.
+        private final IntSet unresolvedSlots;
         private final Map<IVariable, Boolean> variableListeners;
         private boolean disableCraftingCheck = false;
 
@@ -245,6 +257,7 @@ public abstract class PartTypeInterfaceCraftingVariableBase<P extends PartTypeIn
             this.recipeSlotMessages = new Int2ObjectArrayMap<>();
             this.recipeSlotValidated = new Int2BooleanArrayMap();
             this.delayedRecipeReloads = new IntArraySet();
+            this.unresolvedSlots = new IntArraySet();
             this.variableListeners = new MapMaker().weakKeys().makeMap();
             this.currentRecipes = new Int2ObjectArrayMap<>();
             this.currentRecipesFlattened = Collections.emptyList();
@@ -329,6 +342,7 @@ public abstract class PartTypeInterfaceCraftingVariableBase<P extends PartTypeIn
             this.invalidateRecipesFlattened();
             this.recipeSlotMessages.clear();
             this.recipeSlotValidated.clear();
+            this.unresolvedSlots.clear();
             variableEvaluators.clear();
             for (int i = 0; i < getInventoryVariables().getContainerSize(); i++) {
                 int slot = i;
@@ -371,6 +385,7 @@ public abstract class PartTypeInterfaceCraftingVariableBase<P extends PartTypeIn
             if (this.recipeSlotValidated.size() > slot) {
                 this.recipeSlotValidated.remove(slot);
             }
+            this.unresolvedSlots.remove(slot);
             if (this.partNetwork != null) {
                 InventoryVariableEvaluator<IValue> evaluator = variableEvaluators.get(slot);
                 evaluator.refreshVariable(network, false);
@@ -397,6 +412,12 @@ public abstract class PartTypeInterfaceCraftingVariableBase<P extends PartTypeIn
                         this.recipeSlotMessages.put(slot, e.getErrorMessage());
                     }
                 } else {
+                    // The variable may reference variables that are missing from the network,
+                    // so retry once the network's variables change.
+                    if (evaluator.hasVariable()) {
+                        this.unresolvedSlots.add(slot);
+                    }
+
                     // If we're initializing, the variable might be referencing other variables that are not yet loaded.
                     // So let's retry once in the next tick.
                     if (initialize && evaluator.hasVariable()) {
@@ -481,6 +502,15 @@ public abstract class PartTypeInterfaceCraftingVariableBase<P extends PartTypeIn
 
         protected void delayedReloadRecipe(int slot) {
             this.delayedRecipeReloads.add(slot);
+        }
+
+        /**
+         * Called when variables in the network have changed, such as in a variable store.
+         */
+        public void onVariableContentsUpdated() {
+            for (int slot : this.unresolvedSlots) {
+                delayedReloadRecipe(slot);
+            }
         }
 
         protected boolean isValid(IRecipeDefinition recipe) {
