@@ -1,16 +1,15 @@
 package org.cyclops.integratedcrafting.gametest;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.apache.commons.lang3.tuple.Pair;
+import org.cyclops.cyclopscore.gametest.GameTest;
 import org.cyclops.integratedcrafting.Reference;
 import org.cyclops.integratedcrafting.core.part.PartTypeInterfaceCraftingVariableBase;
 import org.cyclops.integratedcrafting.part.PartTypeInterfaceCrafting;
@@ -31,17 +30,15 @@ import static org.cyclops.integrateddynamics.gametest.GameTestHelpersIntegratedD
 /**
  * Crafting interfaces holding variables that refer to variables in a variable store.
  */
-@GameTestHolder(Reference.MOD_ID)
-@PrefixGameTestTemplate(false)
 public class GameTestsCraftingInterfaceVariableStore {
 
-    public static final String TEMPLATE_EMPTY = "empty10";
+    public static final String TEMPLATE_EMPTY = Reference.MOD_ID + ":empty10";
     public static final int TIMEOUT = 2000;
     public static final BlockPos POS = BlockPos.ZERO.offset(2, 0, 2);
     public static final int SETTLE_TICKS = 40;
 
-    private static final ResourceLocation RECIPE_CHEST = ResourceLocation.fromNamespaceAndPath("minecraft", "chest");
-    private static final ResourceLocation RECIPE_CRAFTING_TABLE = ResourceLocation.fromNamespaceAndPath("minecraft", "crafting_table");
+    private static final Identifier RECIPE_CHEST = Identifier.fromNamespaceAndPath("minecraft", "chest");
+    private static final Identifier RECIPE_CRAFTING_TABLE = Identifier.fromNamespaceAndPath("minecraft", "crafting_table");
 
     /**
      * Taking a referenced list out of the variable store removes the recipes,
@@ -54,8 +51,8 @@ public class GameTestsCraftingInterfaceVariableStore {
                 createBasicNetwork(helper, POS, PartTypes.INTERFACE_CRAFTING_ENUMERATED, Blocks.CRAFTING_TABLE);
         BlockEntityVariablestore variableStore = placeVariableStore(helper);
 
-        ItemStack variableChest = createVariableForRecipeList(helper.getLevel(), List.of(Pair.of(RecipeType.CRAFTING, RECIPE_CHEST)));
-        ItemStack variableCraftingTable = createVariableForRecipeList(helper.getLevel(), List.of(Pair.of(RecipeType.CRAFTING, RECIPE_CRAFTING_TABLE)));
+        ItemStack variableChest = createVariableForRecipeList(helper.getLevel(), List.of(Pair.<RecipeType<?>, Identifier>of(RecipeType.CRAFTING, RECIPE_CHEST)));
+        ItemStack variableCraftingTable = createVariableForRecipeList(helper.getLevel(), List.of(Pair.<RecipeType<?>, Identifier>of(RecipeType.CRAFTING, RECIPE_CRAFTING_TABLE)));
         variableStore.getInventory().setItem(0, variableChest);
         variableStore.getInventory().setItem(1, variableCraftingTable);
 
@@ -90,7 +87,7 @@ public class GameTestsCraftingInterfaceVariableStore {
 
     private static BlockEntityVariablestore placeVariableStore(GameTestHelper helper) {
         helper.setBlock(POS.south(), RegistryEntries.BLOCK_VARIABLE_STORE.get());
-        return helper.getBlockEntity(POS.south());
+        return helper.getBlockEntity(POS.south(), BlockEntityVariablestore.class);
     }
 
     private static void assertRecipesRestoredAfterReinsert(GameTestHelper helper,
@@ -106,17 +103,17 @@ public class GameTestsCraftingInterfaceVariableStore {
                 variableStore.getInventory().setItem(0, ItemStack.EMPTY);
                 phase[0]++;
                 phaseStart[0] = helper.getTick();
-                throw new GameTestAssertException("Waiting for the removed variable to be picked up");
+                throw new GameTestAssertException(Component.literal("Waiting for the removed variable to be picked up"), (int) helper.getTick());
             }
             if (phase[0] == 1) {
                 assertRecipes(helper, state, 0, "After removal");
                 assertSettled(helper, phaseStart[0]);
                 variableStore.getInventory().setItem(0, variableReferenced);
                 phase[0]++;
-                throw new GameTestAssertException("Waiting for the reinserted variable to be picked up");
+                throw new GameTestAssertException(Component.literal("Waiting for the reinserted variable to be picked up"), (int) helper.getTick());
             }
             assertRecipes(helper, state, recipes, "After reinsertion");
-            helper.assertTrue(state.isRecipeSlotValid(0), "Recipe slot is not valid after reinsertion: " + state.getRecipeSlotUnlocalizedMessage(0));
+            helper.assertTrue(state.isRecipeSlotValid(0), Component.literal("Recipe slot is not valid after reinsertion: " + state.getRecipeSlotUnlocalizedMessage(0)));
         });
     }
 
@@ -124,13 +121,13 @@ public class GameTestsCraftingInterfaceVariableStore {
      * Players don't swap variables within a few ticks, during which pending reloads would hide the problem.
      */
     private static void assertSettled(GameTestHelper helper, long phaseStart) {
-        helper.assertTrue(helper.getTick() - phaseStart >= SETTLE_TICKS, "Waiting for the interface to settle");
+        helper.assertTrue(helper.getTick() - phaseStart >= SETTLE_TICKS, Component.literal("Waiting for the interface to settle"));
     }
 
     private static void assertRecipes(GameTestHelper helper, PartTypeInterfaceCraftingVariableBase.State<?, ?> state,
                                       int expected, String moment) {
-        helper.assertValueEqual(state.getRecipes().size(), expected, moment + " recipe count in the interface is incorrect");
+        helper.assertValueEqual(state.getRecipes().size(), expected, Component.literal(moment + " recipe count in the interface is incorrect"));
         helper.assertValueEqual(state.getCraftingNetwork().getRecipeIndex(state.getChannelCrafting()).getRecipes().size(), expected,
-                moment + " recipe count in the crafting network is incorrect");
+                Component.literal(moment + " recipe count in the crafting network is incorrect"));
     }
 }
