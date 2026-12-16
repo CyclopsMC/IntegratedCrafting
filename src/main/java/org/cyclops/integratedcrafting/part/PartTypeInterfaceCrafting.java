@@ -126,6 +126,8 @@ public class PartTypeInterfaceCrafting extends PartTypeInterfaceCraftingBase<Par
         return new PartTypeInterfaceCrafting.State();
     }
 
+    // Upmerge note: from 1.21 on, this logic lives in PartTypeInterfaceCraftingVariableBase, so apply this method
+    // and the unresolvedSlots changes in State there instead (see CyclopsMC/IntegratedCrafting#269).
     @Override
     protected Map<Class<? extends INetworkEvent>, IEventAction> constructNetworkEventActions() {
         Map<Class<? extends INetworkEvent>, IEventAction> actions = super.constructNetworkEventActions();
