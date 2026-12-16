@@ -1,8 +1,15 @@
 # Changelog for Minecraft 26.1.2
 All notable changes to this project will be documented in this file.
 
+<a name="26.1.2-1.8.4"></a>
+## [26.1.2-1.8.4](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.3...26.1.2-1.8.4) - 2026-12-16 10:18:14
+
+
+### Fixed
+* Fix crafting interfaces not reloading when referenced variables return (#268), Closes #267
+
 <a name="26.1.2-1.8.3"></a>
-## [26.1.2-1.8.3](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.2...26.1.2-1.8.3) - 2026-12-13 14:28:03
+## [26.1.2-1.8.3](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.2...26.1.2-1.8.3) - 2026-12-13 14:28:03 +0100
 
 
 ### Fixed

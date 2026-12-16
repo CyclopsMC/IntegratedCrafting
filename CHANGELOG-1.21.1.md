@@ -1,8 +1,15 @@
 # Changelog for Minecraft 1.21.1
 All notable changes to this project will be documented in this file.
 
+<a name="1.21.1-1.8.3"></a>
+## [1.21.1-1.8.3](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.2...1.21.1-1.8.3) - 2026-12-16 10:12:26
+
+
+### Fixed
+* Fix crafting interfaces not reloading when referenced variables return (#268), Closes #267
+
 <a name="1.21.1-1.8.2"></a>
-## [1.21.1-1.8.2](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.1...1.21.1-1.8.2) - 2026-11-21 14:49:28
+## [1.21.1-1.8.2](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.1...1.21.1-1.8.2) - 2026-11-21 14:49:28 +0100
 
 
 ### Fixed
