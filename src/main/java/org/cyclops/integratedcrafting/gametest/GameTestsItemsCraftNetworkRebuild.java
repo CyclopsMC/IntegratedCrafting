@@ -40,7 +40,8 @@ import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedC
 public class GameTestsItemsCraftNetworkRebuild {
 
     public static final String TEMPLATE_EMPTY = "empty10";
-    public static final int TIMEOUT = 600;
+    // Idle importers sleep for a wall-clock duration, which spans hundreds of ticks on the unthrottled game test server.
+    public static final int TIMEOUT = 2000;
     public static final BlockPos POS = BlockPos.ZERO.offset(2, 0, 2);
 
     protected static PartTypeInterfaceCrafting.State startIronIngotJob(GameTestHelper helper,
