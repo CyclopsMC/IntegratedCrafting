@@ -1,8 +1,15 @@
 # Changelog for Minecraft 1.20.1
 All notable changes to this project will be documented in this file.
 
+<a name="1.20.1-1.4.12"></a>
+## [1.20.1-1.4.12](/compare/1.20.1-1.4.11...1.20.1-1.4.12) - 2026-12-16 10:06:24
+
+
+### Fixed
+* Fix crafting interfaces not reloading when referenced variables return (#268), Closes #267
+
 <a name="1.20.1-1.4.11"></a>
-## [1.20.1-1.4.11](/compare/1.20.1-1.4.10...1.20.1-1.4.11) - 2026-11-21 14:46:58
+## [1.20.1-1.4.11](/compare/1.20.1-1.4.10...1.20.1-1.4.11) - 2026-11-21 14:46:58 +0100
 
 
 ### Fixed
