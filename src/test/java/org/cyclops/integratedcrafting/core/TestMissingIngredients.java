@@ -10,6 +10,7 @@ import net.minecraft.world.level.storage.TagValueInput;
 import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
+import net.neoforged.neoforge.registries.BaseMappedRegistry;
 import org.cyclops.commoncapabilities.api.ingredient.IPrototypedIngredient;
 import org.cyclops.commoncapabilities.api.ingredient.IngredientComponent;
 import org.cyclops.commoncapabilities.api.ingredient.PrototypedIngredient;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -44,8 +46,8 @@ public class TestMissingIngredients {
         if (IngredientComponent.REGISTRY != null
                 && IngredientComponent.REGISTRY.getValue(simple.getName()) == null) {
             try {
-                java.lang.reflect.Method unfreeze = IngredientComponent.REGISTRY.getClass()
-                        .getMethod("unfreeze", boolean.class);
+                Method unfreeze = BaseMappedRegistry.class.getDeclaredMethod("unfreeze", boolean.class);
+                unfreeze.setAccessible(true);
                 unfreeze.invoke(IngredientComponent.REGISTRY, false);
                 Registry.register(IngredientComponent.REGISTRY, simple.getName(), simple);
                 IngredientComponent.REGISTRY.freeze();
