@@ -37,6 +37,7 @@ import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedC
 public class GameTestsItemsCraftNetworkRebuild {
 
     public static final String TEMPLATE_EMPTY = Reference.MOD_ID + ":empty10";
+    // Idle importers sleep for a wall-clock duration, which spans hundreds of ticks on the unthrottled game test server.
     public static final int TIMEOUT = 2000;
     public static final BlockPos POS = BlockPos.ZERO.offset(2, 0, 2);
 

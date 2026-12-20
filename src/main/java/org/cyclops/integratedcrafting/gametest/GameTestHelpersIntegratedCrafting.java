@@ -95,7 +95,7 @@ public class GameTestHelpersIntegratedCrafting {
         helper.setBlock(pos, RegistryEntries.BLOCK_CABLE.value());
 
         // Place item interface
-        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(pos), Direction.EAST, org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM.getItem()));
+        placeItemInterface(helper, pos, Direction.EAST);
 
         // Place crafting writer
         PartHelpers.addPart(helper.getLevel(), helper.absolutePos(pos), Direction.NORTH, PartTypes.CRAFTING_WRITER, new ItemStack(PartTypes.CRAFTING_WRITER.getItem()));
@@ -162,6 +162,25 @@ public class GameTestHelpersIntegratedCrafting {
         }
 
         return new NetworkPositions(pos.east(), PartPos.of(helper.getLevel(), helper.absolutePos(pos), Direction.NORTH), interfaces, interfaceStates, interfaceRecipeAdders);
+    }
+
+    // Integrated Tunnels is not a required dependency, so only refer to it from here, and not from the eagerly loaded game test holders.
+    public static void placeItemInterface(GameTestHelper helper, BlockPos pos, Direction side) {
+        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(pos), side, org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_ITEM.getItem()));
+    }
+
+    public static void placeFluidInterface(GameTestHelper helper, BlockPos pos, Direction side) {
+        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(pos), side, org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_FLUID, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_FLUID.getItem()));
+    }
+
+    public static void placeItemImporter(GameTestHelper helper, BlockPos pos, Direction side, ItemStack itemStack) {
+        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(pos), side, org.cyclops.integratedtunnels.part.PartTypes.IMPORTER_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.IMPORTER_ITEM.getItem()));
+        placeVariableInWriter(helper, helper.getLevel(), PartPos.of(helper.getLevel(), helper.absolutePos(pos), side), TunnelAspects.Write.Item.ITEMSTACK_IMPORT, createVariableForValue(helper.getLevel(), ValueTypes.OBJECT_ITEMSTACK, ValueObjectTypeItemStack.ValueItemStack.of(itemStack)));
+    }
+
+    public static void placeItemExporter(GameTestHelper helper, BlockPos pos, Direction side, ItemStack itemStack) {
+        PartHelpers.addPart(helper.getLevel(), helper.absolutePos(pos), side, org.cyclops.integratedtunnels.part.PartTypes.EXPORTER_ITEM, new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.EXPORTER_ITEM.getItem()));
+        placeVariableInWriter(helper, helper.getLevel(), PartPos.of(helper.getLevel(), helper.absolutePos(pos), side), TunnelAspects.Write.Item.ITEMSTACK_EXPORT, createVariableForValue(helper.getLevel(), ValueTypes.OBJECT_ITEMSTACK, ValueObjectTypeItemStack.ValueItemStack.of(itemStack)));
     }
 
     public static ItemStack createVariableForRecipe(Level level, RecipeType<?> recipeType, Identifier recipeName) {

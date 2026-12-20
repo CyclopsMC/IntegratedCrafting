@@ -111,12 +111,7 @@ public class GameTestsItemsMechanicalSqueezer {
 
         // Place a Fluid Interface on the south face of the main cable so that the
         // ingredient network can store fluids in the Drying Basin's tank.
-        PartHelpers.addPart(
-                helper.getLevel(),
-                helper.absolutePos(POS),
-                Direction.SOUTH,
-                org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_FLUID,
-                new ItemStack(org.cyclops.integratedtunnels.part.PartTypes.INTERFACE_FLUID.getItem()));
+        placeFluidInterface(helper, POS, Direction.SOUTH);
 
         // Enable auto-eject on the squeezer so fluid is pushed out of the machine's internal
         // tank towards the crafting-interface face (which exposes the network's fluid storage).

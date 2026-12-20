@@ -11,4 +11,7 @@ public class Reference {
 
     // Mod info
     public static final String MOD_ID = "integratedcrafting";
+
+    // MOD ID's
+    public static final String MOD_INTEGRATEDTUNNELS = "integratedtunnels";
 }

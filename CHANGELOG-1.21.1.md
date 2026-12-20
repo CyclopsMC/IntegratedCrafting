@@ -1,8 +1,15 @@
 # Changelog for Minecraft 1.21.1
 All notable changes to this project will be documented in this file.
 
+<a name="1.21.1-1.8.4"></a>
+## [1.21.1-1.8.4](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.3...1.21.1-1.8.4) - 2026-12-20 17:24:29
+
+
+### Fixed
+* Add Integrated Tunnels loaded check to generate command (#272)
+
 <a name="1.21.1-1.8.3"></a>
-## [1.21.1-1.8.3](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.2...1.21.1-1.8.3) - 2026-12-16 10:12:26
+## [1.21.1-1.8.3](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.2...1.21.1-1.8.3) - 2026-12-16 10:12:26 +0100
 
 
 ### Fixed

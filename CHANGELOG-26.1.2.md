@@ -1,8 +1,15 @@
 # Changelog for Minecraft 26.1.2
 All notable changes to this project will be documented in this file.
 
+<a name="26.1.2-1.8.5"></a>
+## [26.1.2-1.8.5](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.4...26.1.2-1.8.5) - 2026-12-20 17:33:41
+
+
+### Fixed
+* Add Integrated Tunnels loaded check to generate command (#272)
+
 <a name="26.1.2-1.8.4"></a>
-## [26.1.2-1.8.4](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.3...26.1.2-1.8.4) - 2026-12-16 10:18:14
+## [26.1.2-1.8.4](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.3...26.1.2-1.8.4) - 2026-12-16 10:18:14 +0100
 
 
 ### Fixed
