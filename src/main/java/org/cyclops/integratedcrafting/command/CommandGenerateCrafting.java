@@ -22,7 +22,9 @@ import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.neoforged.fml.ModList;
 import org.cyclops.cyclopscore.command.argument.ArgumentTypeEnum;
+import org.cyclops.integratedcrafting.Reference;
 import org.cyclops.integratedcrafting.core.part.PartTypeInterfaceCraftingBase;
 import org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedCrafting;
 import org.cyclops.integratedcrafting.part.PartTypeInterfaceCrafting;
@@ -100,15 +102,32 @@ public class CommandGenerateCrafting implements Command<CommandSourceStack> {
         /** Idle crafting interfaces in front of crafting tables, each holding nine recipes. */
         INTERFACESIDLERECIPES,
         /** Crafting writers continuously requesting items that are crafted from stored planks. */
-        CRAFTSIMPLE,
+        CRAFTSIMPLE(true),
         /** Crafting writers requesting items whose ingredients must themselves be crafted first. */
-        CRAFTNESTED,
+        CRAFTNESTED(true),
         /** As {@link #CRAFTSIMPLE}, but with every crafting interface loaded with nine recipes. */
-        CRAFTRECIPEINDEX,
+        CRAFTRECIPEINDEX(true),
         /** Crafting writers requesting items that are already in storage, so no job is ever scheduled. */
-        CRAFTSATISFIEDIDLE,
+        CRAFTSATISFIEDIDLE(true),
         /** Remove everything that the other presets generate. */
-        CLEAR,
+        CLEAR;
+
+        private final boolean requiresIntegratedTunnels;
+
+        CraftingPreset() {
+            this(false);
+        }
+
+        CraftingPreset(boolean requiresIntegratedTunnels) {
+            this.requiresIntegratedTunnels = requiresIntegratedTunnels;
+        }
+
+        /**
+         * @return If this preset places item interfaces of Integrated Tunnels, which is an optional dependency.
+         */
+        public boolean requiresIntegratedTunnels() {
+            return requiresIntegratedTunnels;
+        }
     }
 
     /**
@@ -132,6 +151,11 @@ public class CommandGenerateCrafting implements Command<CommandSourceStack> {
             }
 
             CraftingPreset preset = ArgumentTypeEnum.getValue(context, "preset", CraftingPreset.class);
+            if (preset.requiresIntegratedTunnels() && !ModList.get().isLoaded(Reference.MOD_INTEGRATEDTUNNELS)) {
+                context.getSource().sendFailure(Component.literal("The preset " + preset.name().toLowerCase() + " requires Integrated Tunnels")
+                        .withStyle(ChatFormatting.RED));
+                return 0;
+            }
             ServerLevel level = context.getSource().getLevel();
             BlockPos playerPos = BlockPos.containing(context.getSource().getPosition());
             int size = hasSize ? IntegerArgumentType.getInteger(context, "size") : getDefaultSize(preset);
