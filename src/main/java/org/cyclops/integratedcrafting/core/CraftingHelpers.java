@@ -36,6 +36,7 @@ import org.cyclops.integrateddynamics.core.helper.NetworkHelpers;
 import org.cyclops.integrateddynamics.core.network.IngredientChannelAdapter;
 import org.cyclops.integrateddynamics.core.network.IngredientChannelIndexed;
 
+import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.*;
 import java.util.function.Function;
@@ -1380,9 +1381,30 @@ public class CraftingHelpers {
      * @return A callback function for getting a storage for an ingredient component.
      */
     public static Function<IngredientComponent<?, ?>, IIngredientComponentStorage> getCraftingJobBufferStorageGetter(CraftingJob craftingJob) {
-        return ingredientComponent -> {
-            List<?> list = craftingJob.getIngredientsStorageBuffer().getInstances(ingredientComponent);
-            return new IngredientComponentStorageSlottedCollectionWrapper<>(new IngredientList(ingredientComponent, list), Integer.MAX_VALUE, Integer.MAX_VALUE);
+        return ingredientComponent -> getCraftingJobBufferStorage(ingredientComponent, craftingJob);
+    }
+
+    private static <T, M> IIngredientComponentStorage<T, M> getCraftingJobBufferStorage(IngredientComponent<T, M> ingredientComponent, CraftingJob craftingJob) {
+        List<T> list = craftingJob.getIngredientsStorageBuffer().getInstances(ingredientComponent);
+        return new IngredientComponentStorageSlottedCollectionWrapper<>(new IngredientList<>(ingredientComponent, list), Integer.MAX_VALUE, Integer.MAX_VALUE) {
+            @Override
+            public T extract(@Nonnull T prototype, M matchCondition, boolean simulate) {
+                // Insertions can spread an instance over multiple slots, so we have to extract it from all of them.
+                IIngredientMatcher<T, M> matcher = ingredientComponent.getMatcher();
+                long remainingQuantity = matcher.getQuantity(prototype);
+                T extracted = matcher.getEmptyInstance();
+                for (int slot = 0; slot < getSlots() && remainingQuantity > 0; slot++) {
+                    T contained = getSlotContents(slot);
+                    if (!matcher.isEmpty(contained) && (matcher.isEmpty(extracted)
+                            ? matcher.matches(contained, prototype, matchCondition)
+                            : matcher.matches(contained, extracted, matcher.getExactMatchNoQuantityCondition()))) {
+                        T extractedSlot = extract(slot, remainingQuantity, simulate);
+                        remainingQuantity -= matcher.getQuantity(extractedSlot);
+                        extracted = matcher.withQuantity(extractedSlot, matcher.getQuantity(extracted) + matcher.getQuantity(extractedSlot));
+                    }
+                }
+                return extracted;
+            }
         };
     }
 
