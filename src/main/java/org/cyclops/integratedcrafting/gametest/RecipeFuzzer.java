@@ -38,7 +38,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Selects a random output from the recipes of the crafters, with random recipes for its (indirect) ingredients.
+ * Selects a random output from the recipes of the crafters, with random recipes for its (indirect) ingredients,
+ * and random other crafts with these recipes that are requested while the first one may still be running.
  * The recipes are read from the recipe handlers of the crafters, as players do with attuned crafting interfaces or machine readers.
  *
  * @author rubensworks
@@ -57,6 +58,7 @@ public class RecipeFuzzer {
 
     private final Random random;
     private final ItemStack output;
+    private final List<ItemStack> requests;
     private final Map<Item, FuzzRecipe> recipes = new LinkedHashMap<>();
     // Everything that is produced or consumed by the recipes
     private final Set<Item> items = new LinkedHashSet<>();
@@ -73,6 +75,7 @@ public class RecipeFuzzer {
         // Few random recipes share craftable ingredients, while these are the hardest to plan
         boolean requireShared = random.nextInt(4) != 0;
         ItemStack output;
+        List<ItemStack> requests;
         do {
             this.recipes.clear();
             this.items.clear();
@@ -80,12 +83,21 @@ public class RecipeFuzzer {
             this.operations = 0;
             output = new ItemStack(outputs.get(random.nextInt(outputs.size())), 1 + random.nextInt(6));
             addItem(output.getItem(), List.of());
-        } while (!isUnambiguous() || (requireShared && !hasSharedCraftable()) || !calculateRawMaterials(output.getItem(), output.getCount()) || getRequiredSlots(output) > storageSlots);
+            requests = Lists.newArrayList(output);
+            List<Item> craftables = Lists.newArrayList(this.recipes.keySet());
+            for (int i = random.nextInt(3); i > 0 && !craftables.isEmpty(); i--) {
+                requests.add(new ItemStack(craftables.get(random.nextInt(craftables.size())), 1 + random.nextInt(6)));
+            }
+        } while (!isUnambiguous() || (requireShared && !hasSharedCraftable()) || !calculateRawMaterials(requests) || getRequiredSlots(requests) > storageSlots);
         this.output = output;
+        this.requests = requests;
     }
 
-    public ItemStack getOutput() {
-        return output;
+    /**
+     * @return The crafts to request, of which the first one is the output.
+     */
+    public List<ItemStack> getRequests() {
+        return requests;
     }
 
     public Collection<FuzzRecipe> getRecipes() {
@@ -159,6 +171,10 @@ public class RecipeFuzzer {
                 .anyMatch(input -> !inputs.add(input) && this.recipes.containsKey(input));
     }
 
+    protected boolean calculateRawMaterials(List<ItemStack> requests) {
+        return requests.stream().allMatch(request -> calculateRawMaterials(request.getItem(), request.getCount()));
+    }
+
     protected boolean calculateRawMaterials(Item item, long amount) {
         FuzzRecipe recipe = this.recipes.get(item);
         if (recipe == null) {
@@ -172,12 +188,12 @@ public class RecipeFuzzer {
                 .entrySet().stream().allMatch(input -> calculateRawMaterials(input.getKey(), input.getValue() * recipeAmount));
     }
 
-    protected long getRequiredSlots(ItemStack output) {
+    protected long getRequiredSlots(List<ItemStack> requests) {
         // Leave room for initial and leftover craftable ingredients
         return this.rawMaterials.entrySet().stream()
                 .mapToLong(entry -> LongMath.divide(entry.getValue(), entry.getKey().getDefaultMaxStackSize(), RoundingMode.CEILING)).sum()
                 + this.recipes.size() * 2L
-                + LongMath.divide(output.getCount(), output.getMaxStackSize(), RoundingMode.CEILING);
+                + requests.stream().mapToLong(request -> LongMath.divide(request.getCount(), request.getMaxStackSize(), RoundingMode.CEILING)).sum();
     }
 
     protected static Map<Item, List<FuzzRecipe>> loadRecipes(ServerLevel level) {

@@ -36,6 +36,8 @@ import org.cyclops.integrateddynamics.core.helper.NetworkHelpers;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -45,7 +47,8 @@ import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedC
 import static org.cyclops.integrateddynamics.gametest.GameTestHelpersIntegratedDynamics.createVariableForValue;
 
 /**
- * Fuzz testing game tests that craft random items, using recipes that share ingredients.
+ * Fuzz testing game tests that craft random items, using recipes that share ingredients,
+ * with other crafts of these recipes that are requested while the first one may still be running.
  * They verify that all crafting jobs finish, and that no items are lost or duplicated.
  *
  * The number of tests is determined by the FUZZING_ITERATIONS environment variable, which is 0 by default.
@@ -59,6 +62,7 @@ public class GameTestsFuzzing {
     public static final String TEMPLATE_EMPTY = Reference.MOD_ID + ":empty10";
     public static final int TIMEOUT = 1000;
     public static final BlockPos POS = BlockPos.ZERO.offset(2, 0, 2);
+    public static final int MAX_REQUEST_DELAY = 10;
 
     public static void registerTests(RegisterGameTestsEvent event) {
         int iterations = Integer.parseInt(System.getenv().getOrDefault("FUZZING_ITERATIONS", "0"));
@@ -78,7 +82,7 @@ public class GameTestsFuzzing {
         Random random = new Random(seed);
 
         RecipeFuzzer fuzzer = new RecipeFuzzer(helper.getLevel(), random, 27);
-        ItemStack output = fuzzer.getOutput();
+        List<ItemStack> requests = fuzzer.getRequests();
 
         // Create at least one crafting interface for each type of recipe
         List<RecipeType<?>> interfaceTypes = fuzzer.getRecipes().stream().map(RecipeFuzzer.FuzzRecipe::type).distinct().collect(Collectors.toList());
@@ -111,40 +115,61 @@ public class GameTestsFuzzing {
         for (int i = 0; i < blockingModes.size(); i++) {
             positions.interfaceStates().get(i).getCraftingJobHandler().setBlockingJobsMode(blockingModes.get(i));
         }
-        String description = "[Fuzzing] seed=" + seed + " output=" + output + " storage=" + describeContainer(chest)
-                + " recipes=" + interfaceRecipes + " blocking=" + blockingModes + ": ";
+        List<Integer> requestTicks = IntStream.range(0, requests.size()).map(i -> i == 0 ? 5 : 5 + random.nextInt(MAX_REQUEST_DELAY + 1)).boxed().toList();
+        String description = "[Fuzzing] seed=" + seed + " requests=" + IntStream.range(0, requests.size()).mapToObj(i -> requests.get(i) + "@" + requestTicks.get(i)).toList()
+                + " storage=" + describeContainer(chest) + " recipes=" + interfaceRecipes + " blocking=" + blockingModes + ": ";
 
-        helper.runAfterDelay(5, () -> {
-            INetwork network = NetworkHelpers.getNetworkChecked(positions.writer().getPos().getLevel(true),
-                    positions.writer().getPos().getBlockPos(), positions.writer().getSide());
-            CraftingJobDependencyGraph graph = new CraftingJobDependencyGraph();
-            Map<Item, Integer> expected = getContents(chest);
-            try {
-                CraftingHelpers.calculateCraftingJobs(network, IPositionedAddonsNetwork.DEFAULT_CHANNEL, IngredientComponents.ITEMSTACK,
-                        output, ItemMatch.ITEM, true, CraftingHelpers.getGlobalCraftingJobIdentifier(), graph, false);
-                for (CraftingJob craftingJob : graph.getCraftingJobs()) {
-                    applyCraftingJob(expected, fuzzer, craftingJob);
-                }
-                CraftingHelpers.scheduleCraftingJobs(CraftingHelpers.getCraftingNetworkChecked(network),
-                        CraftingHelpers.getNetworkStorageGetter(network, IPositionedAddonsNetwork.DEFAULT_CHANNEL, false), graph, true, null);
-            } catch (UnknownCraftingRecipeException e) {
-                helper.fail(description + "Crafting jobs could not be scheduled: " + e.getClass().getSimpleName() + " for " + describeMissing(e));
-            } catch (RecursiveCraftingRecipeException | UnavailableCraftingInterfacesException e) {
-                helper.fail(description + "Crafting jobs could not be scheduled: " + e.getClass().getSimpleName());
+        Map<Item, Integer> expected = getContents(chest);
+        AtomicInteger requested = new AtomicInteger();
+        // Delayed runnables of the same tick run in a random order, so these requests are made by a single one
+        Map<Integer, List<ItemStack>> requestsByTick = new TreeMap<>();
+        for (int i = 0; i < requests.size(); i++) {
+            requestsByTick.computeIfAbsent(requestTicks.get(i), tick -> Lists.newArrayList()).add(requests.get(i));
+        }
+        requestsByTick.forEach((tick, tickRequests) -> helper.runAfterDelay(tick, () -> {
+            for (ItemStack request : tickRequests) {
+                requestCraft(helper, positions, fuzzer, request, expected, description);
+                requested.incrementAndGet();
             }
-            helper.assertTrue(expected.getOrDefault(output.getItem(), 0) >= output.getCount(), description + "Planned contents " + expected);
+        }));
 
-            helper.succeedWhen(() -> {
-                if (positions.interfaceStates().stream().anyMatch(state -> !state.getCraftingJobHandler().getAllCraftingJobs().isEmpty())) {
-                    StringBuilder state = new StringBuilder("Crafting jobs did not finish, storage=").append(describeContainer(chest));
-                    for (int i = 0; i < interfaceTypes.size(); i++) {
-                        state.append(' ').append(describeCraftingState(helper, positions.interfaceStates().get(i), POS.west().south(i)));
-                    }
-                    helper.fail(description + state);
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(requested.get(), requests.size(), description + "Requested crafts");
+            if (positions.interfaceStates().stream().anyMatch(state -> !state.getCraftingJobHandler().getAllCraftingJobs().isEmpty())) {
+                StringBuilder state = new StringBuilder("Crafting jobs did not finish, storage=").append(describeContainer(chest));
+                for (int i = 0; i < interfaceTypes.size(); i++) {
+                    state.append(' ').append(describeCraftingState(helper, positions.interfaceStates().get(i), POS.west().south(i)));
                 }
-                helper.assertValueEqual(getContents(chest), expected, description + "Contents");
-            });
+                helper.fail(description + state);
+            }
+            helper.assertValueEqual(getContents(chest), expected, description + "Contents");
         });
+    }
+
+    /**
+     * Plan and schedule the crafting jobs for the given request, and apply them to the expected storage contents.
+     */
+    private static void requestCraft(GameTestHelper helper, GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions,
+                                     RecipeFuzzer fuzzer, ItemStack request, Map<Item, Integer> expected, String description) {
+        INetwork network = NetworkHelpers.getNetworkChecked(positions.writer().getPos().getLevel(true),
+                positions.writer().getPos().getBlockPos(), positions.writer().getSide());
+        CraftingJobDependencyGraph graph = new CraftingJobDependencyGraph();
+        try {
+            CraftingHelpers.calculateCraftingJobs(network, IPositionedAddonsNetwork.DEFAULT_CHANNEL, IngredientComponents.ITEMSTACK,
+                    request, ItemMatch.ITEM, true, CraftingHelpers.getGlobalCraftingJobIdentifier(), graph, false);
+            Map<Item, Integer> planned = Maps.newHashMap();
+            for (CraftingJob craftingJob : graph.getCraftingJobs()) {
+                applyCraftingJob(planned, fuzzer, craftingJob);
+            }
+            helper.assertTrue(planned.getOrDefault(request.getItem(), 0) >= request.getCount(), description + "Planned contents for " + request + ": " + planned);
+            planned.forEach((item, amount) -> addContents(expected, item, amount));
+            CraftingHelpers.scheduleCraftingJobs(CraftingHelpers.getCraftingNetworkChecked(network),
+                    CraftingHelpers.getNetworkStorageGetter(network, IPositionedAddonsNetwork.DEFAULT_CHANNEL, false), graph, true, null);
+        } catch (UnknownCraftingRecipeException e) {
+            helper.fail(description + "Crafting jobs for " + request + " could not be scheduled: " + e.getClass().getSimpleName() + " for " + describeMissing(e));
+        } catch (RecursiveCraftingRecipeException | UnavailableCraftingInterfacesException e) {
+            helper.fail(description + "Crafting jobs for " + request + " could not be scheduled: " + e.getClass().getSimpleName());
+        }
     }
 
     // The full exception message is too long for an issue
