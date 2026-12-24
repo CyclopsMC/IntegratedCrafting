@@ -1,0 +1,111 @@
+name: "Fuzzing"
+on:
+  schedule:
+    - cron: '30 3 * * *'  # Run every day at 3:30 AM UTC
+  workflow_dispatch:
+  push:
+    paths:
+      - src/main/java/org/cyclops/integratedcrafting/gametest/GameTestsFuzzing.java
+      - src/main/java/org/cyclops/integratedcrafting/gametest/RecipeFuzzer.java
+      - .github/workflows/fuzzing.yml
+  pull_request:
+    paths:
+      - src/main/java/org/cyclops/integratedcrafting/gametest/GameTestsFuzzing.java
+      - src/main/java/org/cyclops/integratedcrafting/gametest/RecipeFuzzer.java
+      - .github/workflows/fuzzing.yml
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 'Checkout'
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: 'Setup Java'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'microsoft'
+          java-version: 25
+      - name: 'Setup Gradle'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: wrapper
+          cache-read-only: false
+      - name: 'Build'
+        run: ./gradlew build -x test --no-daemon
+        env:
+          GITHUB_USER: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 'Run fuzzing game tests'
+        id: fuzzing
+        run: ./gradlew runGameTestServer
+        env:
+          FUZZING_ITERATIONS: '1000'
+      - name: 'Upload game test log'
+        if: failure() && steps.fuzzing.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzzing-log
+          path: run/logs/latest.log
+          if-no-files-found: ignore
+      - name: 'Create issue for fuzzing failure'
+        if: failure() && steps.fuzzing.outcome == 'failure' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.PAT }}
+          script: |
+            const fs = require('fs');
+            const maxFailures = 10;
+            const maxFailureLength = 3000;
+
+            const gradleProperties = fs.readFileSync('gradle.properties', 'utf8');
+            const getProperty = name => gradleProperties.match(new RegExp(`^${name}=(.+)$`, 'm'))[1];
+
+            // The game test server lists all failed tests at the end of its log
+            const logFile = 'run/logs/latest.log';
+            const log = fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
+            const failures = [...log.matchAll(/GameTestServer\/\]:\s+- (.+)$/gm)].map(match => match[1]);
+
+            const body = [
+              `The [fuzzing run](${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}) failed for commit ${context.sha}.`,
+              '',
+              `- **Mod version**: ${getProperty('mod_version')}`,
+              `- **Minecraft version**: ${getProperty('minecraft_version')}`,
+              `- **NeoForge version**: ${getProperty('neoforge_version')}`,
+              '',
+              '### Failed game tests',
+              '',
+              ...(failures.length === 0 ? ['No failed game tests were found in the log, so the game test server probably crashed.'] : [
+                `${failures.length} game tests failed${failures.length > maxFailures ? `, these are the first ${maxFailures}` : ''}:`,
+                '',
+                '```',
+                failures.slice(0, maxFailures).map(failure => failure.slice(0, maxFailureLength)).join('\n\n'),
+                '```',
+              ]),
+              '',
+              'The full log is attached to the run.',
+              '',
+              '### How to reproduce',
+              '',
+              'The result of a seed can differ between game starts, so this starts the game up to 10 times until the seed fails:',
+              '',
+              '```bash',
+              'for i in $(seq 10); do FUZZING_SEED=<seed> FUZZING_ITERATIONS=1 ./gradlew runGameTestServer --rerun || break; done',
+              '```',
+            ].join('\n');
+
+            // Avoid a new issue every night as long as a failure is not fixed
+            const openIssues = (await github.rest.issues.listForRepo({ ...context.repo, state: 'open', labels: 'fuzzing' }))
+              .data.filter(issue => !issue.pull_request);
+            if (openIssues.length > 0) {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: openIssues[0].number, body });
+            } else {
+              await github.rest.issues.create({ ...context.repo, title: 'Fuzzing detected failing crafting jobs', body, labels: ['bug', 'fuzzing'] });
+            }

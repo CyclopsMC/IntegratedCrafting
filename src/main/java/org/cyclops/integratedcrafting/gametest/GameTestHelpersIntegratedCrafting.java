@@ -364,6 +364,8 @@ public class GameTestHelpersIntegratedCrafting {
                     .append(operations == null ? " pending" : " processing")
                     .append(craftingJob.isInvalidInputs() ? " invalid-inputs" : "")
                     .append(craftingJob.getLastMissingIngredients().isEmpty() ? "" : " missing-ingredients")
+                    .append(" output=").append(craftingJob.getRecipe().getOutput().getInstances(IngredientComponent.ITEMSTACK))
+                    .append(" dependencies=").append(craftingJob.getDependencyCraftingJobs())
                     .append(" amount=").append(craftingJob.getAmount())
                     .append(" operations=").append(operations == null ? 0 : operations.size())
                     .append(" inputs=").append(craftingJob.getIngredientsStorageBuffer().getInstances(IngredientComponent.ITEMSTACK))
@@ -372,7 +374,7 @@ public class GameTestHelpersIntegratedCrafting {
         return description
                 .append("] results=").append(interfaceState.getInventoryOutputBuffer()
                         .stream().map(IngredientInstanceWrapper::getInstance).toList())
-                .append(" machine=").append(describeContainer(helper.getBlockEntity(machinePos, BlockEntity.class)))
+                .append(" machine=").append(describeContainer(helper.getLevel().getBlockEntity(helper.absolutePos(machinePos))))
                 .toString();
     }
 
