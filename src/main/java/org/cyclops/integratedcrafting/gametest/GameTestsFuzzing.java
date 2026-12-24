@@ -16,7 +16,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
-import org.apache.commons.lang3.tuple.Triple;
 import org.cyclops.commoncapabilities.IngredientComponents;
 import org.cyclops.commoncapabilities.api.capability.itemhandler.ItemMatch;
 import org.cyclops.cyclopscore.gametest.MethodGameTestInstance;
@@ -30,6 +29,8 @@ import org.cyclops.integratedcrafting.core.CraftingHelpers;
 import org.cyclops.integratedcrafting.part.PartTypeInterfaceCrafting;
 import org.cyclops.integrateddynamics.api.network.INetwork;
 import org.cyclops.integrateddynamics.api.network.IPositionedAddonsNetwork;
+import org.cyclops.integrateddynamics.core.evaluate.variable.ValueObjectTypeRecipe;
+import org.cyclops.integrateddynamics.core.evaluate.variable.ValueTypes;
 import org.cyclops.integrateddynamics.core.helper.NetworkHelpers;
 
 import java.util.List;
@@ -41,6 +42,7 @@ import java.util.stream.IntStream;
 import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedCrafting.createBasicNetwork;
 import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedCrafting.describeContainer;
 import static org.cyclops.integratedcrafting.gametest.GameTestHelpersIntegratedCrafting.describeCraftingState;
+import static org.cyclops.integrateddynamics.gametest.GameTestHelpersIntegratedDynamics.createVariableForValue;
 
 /**
  * Fuzz testing game tests that craft random items, using recipes that share ingredients.
@@ -99,7 +101,8 @@ public class GameTestsFuzzing {
             int required = candidates.get(random.nextInt(candidates.size()));
             for (int i : candidates) {
                 if (i == required || random.nextBoolean()) {
-                    positions.interfaceRecipeAdders().get(i).accept(Triple.of(interfaceRecipes.get(i).size(), recipe.type(), recipe.id()));
+                    positions.interfaceStates().get(i).getInventoryVariables().setItem(interfaceRecipes.get(i).size(),
+                            createVariableForValue(helper.getLevel(), ValueTypes.OBJECT_RECIPE, ValueObjectTypeRecipe.ValueRecipe.of(recipe.definition())));
                     interfaceRecipes.get(i).add(recipe.id());
                 }
             }

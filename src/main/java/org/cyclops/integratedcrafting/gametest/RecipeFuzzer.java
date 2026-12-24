@@ -2,6 +2,8 @@ package org.cyclops.integratedcrafting.gametest;
 
 import com.google.common.collect.Lists;
 import com.google.common.math.LongMath;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
@@ -16,11 +18,15 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import org.apache.logging.log4j.Level;
 import org.cyclops.commoncapabilities.IngredientComponents;
+import org.cyclops.commoncapabilities.api.capability.Capabilities;
+import org.cyclops.commoncapabilities.api.capability.recipehandler.IPrototypedIngredientAlternatives;
 import org.cyclops.commoncapabilities.api.capability.recipehandler.IRecipeDefinition;
+import org.cyclops.commoncapabilities.api.capability.recipehandler.IRecipeHandler;
 import org.cyclops.integratedcrafting.IntegratedCrafting;
 
 import java.math.RoundingMode;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -32,7 +38,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Selects a random output from all registered recipes, with random recipes for its (indirect) ingredients.
+ * Selects a random output from the recipes of the crafters, with random recipes for its (indirect) ingredients.
+ * The recipes are read from the recipe handlers of the crafters, as players do with attuned crafting interfaces or machine readers.
  *
  * @author rubensworks
  */
@@ -176,21 +183,16 @@ public class RecipeFuzzer {
     protected static Map<Item, List<FuzzRecipe>> loadRecipes(ServerLevel level) {
         List<FuzzRecipe> recipes = Lists.newArrayList();
         int skipped = 0;
-        for (RecipeHolder<?> recipe : level.recipeAccess().getRecipes()) {
-            RecipeType<?> type = recipe.value().getType();
-            if (CRAFTERS.containsKey(type)) {
-                // Special recipes can not be represented as recipe definition
-                try {
-                    IRecipeDefinition definition = GameTestHelpersIntegratedCrafting.createRecipeDefinition(level, type, recipe.id().identifier());
-                    ItemStack output = definition.getOutput().getFirstNonEmpty(IngredientComponents.ITEMSTACK);
-                    if (isPredictable(recipe.value(), definition, output)) {
-                        recipes.add(new FuzzRecipe(type, recipe.id().identifier(), definition, getInputAlternatives(definition), output));
-                        continue;
-                    }
-                } catch (RuntimeException e) {
-                    // Fall through
+        for (Map.Entry<RecipeType<?>, Block> crafter : CRAFTERS.entrySet()) {
+            IRecipeHandler recipeHandler = Capabilities.RecipeHandler.BLOCK.getCapability(level, BlockPos.ZERO, crafter.getValue().defaultBlockState(), null, Direction.NORTH);
+            for (IRecipeDefinition definition : recipeHandler.getRecipes()) {
+                Recipe<?> recipe = level.recipeAccess().byKey(definition.getRecipeId()).map(RecipeHolder::value).orElseThrow();
+                ItemStack output = definition.getOutput().getFirstNonEmpty(IngredientComponents.ITEMSTACK);
+                if (isPredictable(recipe, definition, output)) {
+                    recipes.add(new FuzzRecipe(crafter.getKey(), definition.getRecipeId().identifier(), definition, getInputAlternatives(definition), output));
+                } else {
+                    skipped++;
                 }
-                skipped++;
             }
         }
         IntegratedCrafting.clog(Level.INFO, "[Fuzzing] Loaded " + recipes.size() + " recipes, skipped " + skipped);
@@ -202,8 +204,13 @@ public class RecipeFuzzer {
     // Skip recipes with a different output for each craft, and recipes that damage their ingredients
     protected static boolean isPredictable(Recipe<?> recipe, IRecipeDefinition definition, ItemStack output) {
         if (recipe instanceof CraftingRecipe craftingRecipe) {
-            CraftingInput input = CraftingInput.of(3, 3, definition.getInputs(IngredientComponents.ITEMSTACK).stream()
-                    .map(alternatives -> alternatives.getAlternatives().iterator().next().getPrototype()).toList());
+            // Like the crafting table, which fills its grid from the first slot
+            List<ItemStack> grid = Lists.newArrayList(Collections.nCopies(9, ItemStack.EMPTY));
+            List<IPrototypedIngredientAlternatives<ItemStack, Integer>> inputs = definition.getInputs(IngredientComponents.ITEMSTACK);
+            for (int slot = 0; slot < inputs.size(); slot++) {
+                grid.set(slot, inputs.get(slot).getAlternatives().iterator().next().getPrototype());
+            }
+            CraftingInput input = CraftingInput.of(3, 3, grid);
             return ItemStack.matches(craftingRecipe.assemble(input), output)
                     && craftingRecipe.getRemainingItems(input).stream().noneMatch(ItemStack::isDamageableItem);
         }
