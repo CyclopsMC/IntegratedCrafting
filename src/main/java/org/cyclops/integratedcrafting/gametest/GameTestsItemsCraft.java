@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -342,6 +343,55 @@ public class GameTestsItemsCraft {
             helper.assertValueEqual(chestIn.getItem(0).getCount(), 1, "Slot 1 amount is incorrect");
             helper.assertValueEqual(chestIn.getItem(1).getCount(), 0, "Slot 1 amount is incorrect");
         });
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testItemsCraftChestsFromMixedPlanks(GameTestHelper helper) {
+        GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
+
+        // Oak planks are the first planks of the tag, but there are not enough of them for one slot
+        ChestBlockEntity chestIn = helper.getBlockEntity(POS.east());
+        chestIn.setItem(0, new ItemStack(Items.OAK_PLANKS, 1));
+        chestIn.setItem(1, new ItemStack(Items.BIRCH_PLANKS, 64));
+
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(0, RecipeType.CRAFTING, ResourceLocation.fromNamespaceAndPath("minecraft", "chest")));
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(Items.CHEST, 2));
+
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(countItems(chestIn, Items.CHEST), 2, "Chest amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.OAK_PLANKS), 1, "Oak planks amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.BIRCH_PLANKS), 48, "Birch planks amount is incorrect");
+        });
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testItemsCraftChestsFromFewPlanksOfLaterAlternative(GameTestHelper helper) {
+        GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
+
+        // Birch planks are not the first planks of the tag, and most of them must be crafted
+        ChestBlockEntity chestIn = helper.getBlockEntity(POS.east());
+        chestIn.setItem(0, new ItemStack(Items.BIRCH_PLANKS, 1));
+        chestIn.setItem(1, new ItemStack(Items.BIRCH_LOG, 4));
+
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(0, RecipeType.CRAFTING, ResourceLocation.fromNamespaceAndPath("minecraft", "chest")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(1, RecipeType.CRAFTING, ResourceLocation.fromNamespaceAndPath("minecraft", "birch_planks")));
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(Items.CHEST, 2));
+
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(countItems(chestIn, Items.CHEST), 2, "Chest amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.BIRCH_PLANKS), 1, "Birch planks amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.BIRCH_LOG), 0, "Birch log amount is incorrect");
+        });
+    }
+
+    private static int countItems(ChestBlockEntity chest, Item item) {
+        int count = 0;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            if (chest.getItem(slot).is(item)) {
+                count += chest.getItem(slot).getCount();
+            }
+        }
+        return count;
     }
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
