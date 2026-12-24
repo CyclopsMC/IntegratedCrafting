@@ -124,7 +124,9 @@ public class GameTestsFuzzing {
                 }
                 CraftingHelpers.scheduleCraftingJobs(CraftingHelpers.getCraftingNetworkChecked(network),
                         CraftingHelpers.getNetworkStorageGetter(network, IPositionedAddonsNetwork.DEFAULT_CHANNEL, false), graph, true, null);
-            } catch (UnknownCraftingRecipeException | RecursiveCraftingRecipeException | UnavailableCraftingInterfacesException e) {
+            } catch (UnknownCraftingRecipeException e) {
+                helper.fail(description + "Crafting jobs could not be scheduled: " + e.getClass().getSimpleName() + " for " + describeMissing(e));
+            } catch (RecursiveCraftingRecipeException | UnavailableCraftingInterfacesException e) {
                 helper.fail(description + "Crafting jobs could not be scheduled: " + e.getClass().getSimpleName());
             }
             helper.assertTrue(expected.getOrDefault(output.getItem(), 0) >= output.getCount(), description + "Planned contents " + expected);
@@ -140,6 +142,14 @@ public class GameTestsFuzzing {
                 helper.assertValueEqual(getContents(chest), expected, description + "Contents");
             });
         });
+    }
+
+    // The full exception message is too long for an issue
+    private static String describeMissing(UnknownCraftingRecipeException e) {
+        String missing = e.getQuantityMissing() + "x " + (e.getIngredient().getPrototype() instanceof ItemStack itemStack
+                ? RecipeFuzzer.getId(itemStack.getItem()) : e.getIngredient().getPrototype());
+        return e.getMissingChildRecipes().isEmpty() ? missing : missing + " <- "
+                + e.getMissingChildRecipes().stream().map(GameTestsFuzzing::describeMissing).collect(Collectors.joining(", ", "[", "]"));
     }
 
     private static Map<Item, Integer> getContents(ChestBlockEntity chest) {
