@@ -10,6 +10,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import org.apache.logging.log4j.Level;
 import org.cyclops.cyclopscore.config.ConfigHandlerCommon;
@@ -32,6 +33,7 @@ import org.cyclops.integratedcrafting.gametest.GameTestsCraftingInterfaceVariabl
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobDependencies;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobFinishedEvent;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobPersistence;
+import org.cyclops.integratedcrafting.gametest.GameTestsFuzzing;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraft;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftBlockedOutput;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftBusyTarget;
@@ -180,6 +182,12 @@ public class IntegratedCrafting extends ModBaseNeoForge<IntegratedCrafting> {
                 GameTestsPartOffsets.class,
                 GameTestsPerformance.class
         };
+    }
+
+    @Override
+    protected void registerGameTests(RegisterGameTestsEvent event) {
+        super.registerGameTests(event);
+        GameTestsFuzzing.registerTests(event);
     }
 
     /**
