@@ -1687,15 +1687,14 @@ public class CraftingHelpers {
      * Insert the ingredients of the given ingredient component type into the target to make it start crafting.
      *
      * If insertion in non-simulation mode fails,
-     * ingredients will be re-inserted into the network.
+     * ingredients will be inserted into the given sink.
      *
      * @param ingredientComponent The ingredient component type.
      * @param capabilityType capabilityType The type of capability, usually Block.class, Item.class, or Entity.class.
      * @param capabilityGetter A capability provider.
-     * @param capabilityTarget The capability target for error reporting.
      * @param side The target side.
      * @param ingredients The ingredients to insert.
-     * @param storageFallback The storage to insert any failed ingredients back into. Can be null in simulation mode.
+     * @param failureSink Ingredients that failed to be inserted will be inserted to this sink.
      * @param simulate If insertion should be simulated.
      * @param <T> The instance type.
      * @param <M> The matching condition parameter.
@@ -1704,10 +1703,9 @@ public class CraftingHelpers {
     public static <T, M, C> boolean insertIngredientCrafting(IngredientComponent<T, M> ingredientComponent,
                                                           Class<?> capabilityType,
                                                           ICapabilityGetter<Direction> capabilityGetter,
-                                                          Object capabilityTarget,
                                                           @Nullable Direction side,
                                                           IMixedIngredients ingredients,
-                                                          IIngredientComponentStorage<T, M> storageFallback,
+                                                          ICraftingResultsSink failureSink,
                                                           boolean simulate) {
         IIngredientMatcher<T, M> matcher = ingredientComponent.getMatcher();
         IIngredientComponentStorage<T, M> storage = ingredientComponent.getStorage(capabilityType, capabilityGetter, side);
@@ -1718,25 +1716,14 @@ public class CraftingHelpers {
             instancesMap.put(ingredientComponent, instances);
             instances = compressMixedIngredients(new MixedIngredients(instancesMap)).getInstances(ingredientComponent);
         }
-        List<T> failedInstances = Lists.newArrayList();
         boolean ok = true;
         for (T instance : instances) {
             T remaining = storage.insert(instance, simulate);
             if (!matcher.isEmpty(remaining)) {
                 ok = false;
                 if (!simulate) {
-                    failedInstances.add(remaining);
+                    failureSink.addResult(ingredientComponent, remaining);
                 }
-            }
-        }
-
-        // If we had failed insertions, try to insert them back into the network.
-        for (T instance : failedInstances) {
-            T remaining = storageFallback.insert(instance, false);
-            if (!matcher.isEmpty(remaining)) {
-                throw new IllegalStateException(String.format("Insertion for a crafting recipe failed " +
-                        "due to inconsistent insertion behaviour by destination in simulation " +
-                        "and non-simulation: %s. Lost: %s", capabilityTarget, instances));
             }
         }
 
@@ -1747,17 +1734,17 @@ public class CraftingHelpers {
      * Insert the ingredients of all applicable ingredient component types into the target to make it start crafting.
      *
      * If insertion in non-simulation mode fails,
-     * ingredients will be inserted into the given fallback storage.
+     * ingredients will be inserted into the given sink.
      *
      * @param targetGetter A function to get the target position.
      * @param ingredients The ingredients to insert.
-     * @param storageFallbackGetter A function to get the storage to insert failed ingredients into.
+     * @param failureSink Ingredients that failed to be inserted will be inserted to this sink.
      * @param simulate If insertion should be simulated.
      * @return If all instances could be inserted.
      */
     public static boolean insertCrafting(Function<IngredientComponent<?, ?>, PartPos> targetGetter,
                                          IMixedIngredients ingredients,
-                                         Function<IngredientComponent<?, ?>, IIngredientComponentStorage> storageFallbackGetter,
+                                         ICraftingResultsSink failureSink,
                                          boolean simulate) {
         Map<IngredientComponent<?, ?>, BlockEntity> tileMap = Maps.newIdentityHashMap();
 
@@ -1774,11 +1761,10 @@ public class CraftingHelpers {
         // Next, insert the instances into the respective tiles
         boolean ok = true;
         for (Map.Entry<IngredientComponent<?, ?>, BlockEntity> entry : tileMap.entrySet()) {
-            IIngredientComponentStorage<?, ?> storageFallback = simulate ? null : storageFallbackGetter.apply(entry.getKey());
             if (!insertIngredientCrafting((IngredientComponent) entry.getKey(),
-                    Block.class, ICapabilityGetter.forBlockEntity(entry.getValue()), entry.getValue(),
+                    Block.class, ICapabilityGetter.forBlockEntity(entry.getValue()),
                     targetGetter.apply(entry.getKey()).getSide(), ingredients,
-                    storageFallback, simulate)) {
+                    failureSink, simulate)) {
                 ok = false;
             }
         }

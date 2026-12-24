@@ -3731,6 +3731,49 @@ public class TestCraftingHelpers {
         assertThat(CraftingHelpers.mergeMixedIngredients(a, b), equalTo(c));
     }
 
+    /* ------------ getCraftingJobBufferStorageGetter ------------ */
+
+    @Test
+    public void testCraftingJobBufferIngredientsDeliveredAfterEmptiedSlot() {
+        // A recipe that needs the same ingredient in 6 slots
+        ComplexStack a = new ComplexStack(ComplexStack.Group.A, 0, 1, null);
+        ComplexStack b = new ComplexStack(ComplexStack.Group.B, 0, 1, null);
+        Map<IngredientComponent<?, ?>, List<IPrototypedIngredientAlternatives<?, ?>>> recipeInputs = Maps.newIdentityHashMap();
+        recipeInputs.put(IngredientComponentStubs.COMPLEX, Lists.newArrayList(Collections.nCopies(6, new PrototypedIngredientAlternativesList<>(
+                Lists.newArrayList(new PrototypedIngredient<>(IngredientComponentStubs.COMPLEX, a, ComplexStack.Match.GROUP))))));
+        CraftingJob craftingJob = new CraftingJob(1, 0, new RecipeDefinition(recipeInputs, new MixedIngredients(Maps.newIdentityHashMap())), 2,
+                new MixedIngredients(Maps.newIdentityHashMap()));
+        craftingJob.addToIngredientsStorageBuffer(IngredientComponentStubs.COMPLEX, b);
+        craftingJob.addToIngredientsStorageBuffer(IngredientComponentStubs.COMPLEX, new ComplexStack(ComplexStack.Group.A, 0, 7, null));
+
+        // Emptying the first slot makes the next insertion go there
+        CraftingHelpers.getCraftingJobBufferStorageGetter(craftingJob).apply(IngredientComponentStubs.COMPLEX)
+                .extract(b, ComplexStack.Match.GROUP, false);
+        craftingJob.addToIngredientsStorageBuffer(IngredientComponentStubs.COMPLEX, new ComplexStack(ComplexStack.Group.A, 0, 5, null));
+
+        for (int i = 0; i < 2; i++) {
+            assertThat(CraftingHelpers.getRecipeInputs(CraftingHelpers.getCraftingJobBufferStorageGetter(craftingJob), craftingJob.getRecipe(),
+                    true, Maps.newIdentityHashMap(), Maps.newIdentityHashMap(), true, 1).getRight().size(), equalTo(0));
+            assertThat(CraftingHelpers.getRecipeInputsFromCraftingJobBuffer(craftingJob, craftingJob.getRecipe(), false, 1)
+                    .getInstances(IngredientComponentStubs.COMPLEX), equalTo(Collections.nCopies(6, a)));
+        }
+        assertThat(CraftingHelpers.getRecipeInputsFromCraftingJobBuffer(craftingJob, craftingJob.getRecipe(), true, 1), equalTo(null));
+    }
+
+    @Test
+    public void testCraftingJobBufferIngredientsAddedWithoutEmptySlot() {
+        CraftingJob craftingJob = new CraftingJob(1, 0, new RecipeDefinition(Maps.newIdentityHashMap(), new MixedIngredients(Maps.newIdentityHashMap())), 1,
+                new MixedIngredients(Maps.newIdentityHashMap()));
+        ComplexStack a = new ComplexStack(ComplexStack.Group.A, 0, 2, null);
+        ComplexStack b = new ComplexStack(ComplexStack.Group.B, 0, 3, null);
+        craftingJob.addToIngredientsStorageBuffer(IngredientComponentStubs.COMPLEX, a);
+        craftingJob.addToIngredientsStorageBuffer(IngredientComponentStubs.COMPLEX, b);
+        craftingJob.addToIngredientsStorageBuffer(IngredientComponentStubs.SIMPLE, 4L);
+
+        assertThat(craftingJob.getIngredientsStorageBuffer().getInstances(IngredientComponentStubs.COMPLEX), equalTo(Lists.newArrayList(a, b)));
+        assertThat(craftingJob.getIngredientsStorageBuffer().getInstances(IngredientComponentStubs.SIMPLE), equalTo(Lists.newArrayList(4L)));
+    }
+
     /* ------------ getCraftingJobsInCalculationOrder ------------ */
 
     @Test
