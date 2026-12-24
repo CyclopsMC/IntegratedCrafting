@@ -1659,7 +1659,7 @@ public class CraftingHelpers {
      * @param mixedIngredients A mixed ingredients object.
      * @return A new mixed ingredients object.
      */
-    public static IMixedIngredients compressMixedIngredients(IMixedIngredients mixedIngredients) {
+    protected static IMixedIngredients compressMixedIngredients(IMixedIngredients mixedIngredients) {
         // Temporarily store instances in IngredientCollectionPrototypeMaps
         Map<IngredientComponent<?, ?>, IngredientCollectionQuantitativeGrouper<?, ?, IngredientArrayList<?, ?>>> groupings = Maps.newIdentityHashMap();
         for (IngredientComponent<?, ?> component : mixedIngredients.getComponents()) {

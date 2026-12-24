@@ -335,7 +335,7 @@ public class CraftingJob {
         }
         craftingJob.setNotifyInitiator(tag.getBoolean("notifyInitiator"));
         craftingJob.setIgnoreDependencyCheck(tag.getBoolean("ignoreDependencyCheck"));
-        craftingJob.setIngredientsStorageBuffer(CraftingHelpers.compressMixedIngredients(ingredientsStorageBuffer)); // TODO: rm compression in next major, as older versions could split stacks
+        craftingJob.setIngredientsStorageBuffer(ingredientsStorageBuffer);
         return craftingJob;
     }
 

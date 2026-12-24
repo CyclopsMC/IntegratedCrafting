@@ -64,14 +64,6 @@ public class GameTestsCraftingJobBuffer {
         });
     }
 
-    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
-    public void testLoadedIngredientsAreStacked(GameTestHelper helper) {
-        CraftingJob craftingJob = newCraftingJob(new ItemStack(Items.IRON_INGOT, 5), new ItemStack(Items.COAL), new ItemStack(Items.IRON_INGOT, 7));
-        CraftingJob loaded = CraftingJob.deserialize(helper.getLevel().registryAccess(), CraftingJob.serialize(helper.getLevel().registryAccess(), craftingJob));
-        assertBuffer(helper, loaded, new ItemStack(Items.IRON_INGOT, 12), new ItemStack(Items.COAL));
-        helper.succeed();
-    }
-
     protected static CraftingJob newCraftingJob(ItemStack... buffer) {
         Map<IngredientComponent<?, ?>, List<IPrototypedIngredientAlternatives<?, ?>>> recipeIn = Maps.newIdentityHashMap();
         recipeIn.put(IngredientComponents.ITEMSTACK, Lists.newArrayList(List.of(Items.COAL, Items.IRON_INGOT, Items.GOLD_INGOT).stream()
