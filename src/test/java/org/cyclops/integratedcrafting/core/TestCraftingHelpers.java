@@ -3731,6 +3731,26 @@ public class TestCraftingHelpers {
         assertThat(CraftingHelpers.mergeMixedIngredients(a, b), equalTo(c));
     }
 
+    /* ------------ getCraftingJobsInCalculationOrder ------------ */
+
+    @Test
+    public void testGetCraftingJobsInCalculationOrder() {
+        CraftingJobDependencyGraph graph = new CraftingJobDependencyGraph();
+        // Ids are generated after those of the dependencies
+        CraftingJob root = new CraftingJob(14, 0, recipeA, 1, null);
+        CraftingJob child1 = new CraftingJob(11, 0, recipeA, 1, null);
+        CraftingJob child1Child = new CraftingJob(10, 0, recipeA, 1, null);
+        CraftingJob child2 = new CraftingJob(13, 0, recipeA, 1, null);
+        CraftingJob child2Child = new CraftingJob(12, 0, recipeA, 1, null);
+        graph.addDependency(root, child2);
+        graph.addDependency(root, child1);
+        graph.addDependency(child1, child1Child);
+        graph.addDependency(child2, child2Child);
+
+        assertThat(CraftingHelpers.getCraftingJobsInCalculationOrder(graph).stream().map(CraftingJob::getId).toList(),
+                equalTo(Lists.newArrayList(14, 11, 10, 13, 12)));
+    }
+
     /* ------------ splitCraftingJobs ------------ */
 
     @Test

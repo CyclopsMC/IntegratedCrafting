@@ -1,5 +1,8 @@
 package org.cyclops.integratedcrafting.core;
 
+import com.google.common.collect.Lists;
+import it.unimi.dsi.fastutil.ints.Int2LongMap;
+import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.IntIterator;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -10,6 +13,7 @@ import org.cyclops.integrateddynamics.api.network.IPositionedAddonsNetwork;
 import org.cyclops.integrateddynamics.core.network.IIngredientChannelInsertPreConsumer;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.ListIterator;
@@ -37,7 +41,8 @@ public class PendingCraftingJobResultIndexObserver<T, M> implements IIngredientC
     /**
      * This adds the given instance to the waiting crafting jobs directly, without having to go through the network storage and its observers.
      * This will first attempt to complete running jobs that are awaiting results.
-     * Then, it will try to give the instance to the dependent jobs based on their missing ingredients.
+     * Then, it will try to give the instance to the dependent jobs, and after that to all related jobs,
+     * based on their missing ingredients.
      *
      * Only the part of the instance that is still unclaimed may resolve pending outputs,
      * as every crafting interface observes the same insertion.
@@ -55,6 +60,7 @@ public class PendingCraftingJobResultIndexObserver<T, M> implements IIngredientC
         IIngredientMatcher<T, M> matcher = ingredientComponent.getMatcher();
         long instanceAmount = matcher.getQuantity(instance);
         long unclaimedAmount = matcher.getQuantity(unclaimed);
+        Int2LongOpenHashMap simulatedQuantities = new Int2LongOpenHashMap();
 
         Int2ObjectMap<List<Map<IngredientComponent<?, ?>, List<IPrototypedIngredient<?, ?>>>>> processingJobs = handler.getProcessingCraftingJobsPendingIngredients();
         ObjectIterator<Int2ObjectMap.Entry<List<Map<IngredientComponent<?, ?>, List<IPrototypedIngredient<?, ?>>>>>> jobsEntryIt = processingJobs.int2ObjectEntrySet().iterator();
@@ -91,28 +97,13 @@ public class PendingCraftingJobResultIndexObserver<T, M> implements IIngredientC
                                 unclaimedAmount -= claimedQuantity;
 
                                 // Move this ingredient from storage to dependent crafting jobs.
-                                // We only consider jobs that have this instance as missing ingredient.
-                                long extractedQuantityToAssign = Math.min(claimedQuantity, instanceAmount);
-                                T extracted = matcher.withQuantity(instance, extractedQuantityToAssign);
-                                IntIterator dependentJobs = craftingJob.getDependentCraftingJobs().intIterator();
-                                while (extractedQuantityToAssign > 0 && dependentJobs.hasNext()) {
-                                    CraftingJob dependentJob = craftingNetwork.getCraftingJob(craftingJob.getChannel(), dependentJobs.nextInt());
-                                    if (dependentJob != null) {
-                                        long missingQuantity = dependentJob.getMissingIngredientQuantity(ingredientComponent, extracted);
-                                        if (missingQuantity > 0) {
-                                            long toExtractQuantity = Math.min(missingQuantity, extractedQuantityToAssign);
-                                            T toExtract = matcher.withQuantity(extracted, toExtractQuantity);
-                                            if (!simulate) {
-                                                dependentJob.addToIngredientsStorageBuffer(ingredientComponent, toExtract);
-                                            }
-                                            instanceAmount -= toExtractQuantity;
-                                            extractedQuantityToAssign -= toExtractQuantity;
-                                            if (extractedQuantityToAssign == 0) {
-                                                break;
-                                            }
-                                        }
-                                    }
+                                // What remains is surplus, which the calculation may have assigned to any related job.
+                                long assignableQuantity = Math.min(claimedQuantity, instanceAmount);
+                                long assignedQuantity = assignToJobs(getDependentJobs(craftingJob), instance, assignableQuantity, simulatedQuantities, simulate);
+                                if (assignedQuantity < assignableQuantity) {
+                                    assignedQuantity += assignToJobs(getRelatedJobs(craftingJob), instance, assignableQuantity - assignedQuantity, simulatedQuantities, simulate);
                                 }
+                                instanceAmount -= assignedQuantity;
                             }
 
                             // Update the list if the prototype has changed.
@@ -137,6 +128,59 @@ public class PendingCraftingJobResultIndexObserver<T, M> implements IIngredientC
 
         return new IIngredientChannelInsertPreConsumer.Result<>(matcher.withQuantity(instance, instanceAmount),
                 matcher.withQuantity(instance, unclaimedAmount));
+    }
+
+    protected List<CraftingJob> getDependentJobs(CraftingJob craftingJob) {
+        List<CraftingJob> dependentJobs = Lists.newArrayList();
+        IntIterator it = craftingJob.getDependentCraftingJobs().intIterator();
+        while (it.hasNext()) {
+            CraftingJob dependentJob = craftingNetwork.getCraftingJob(craftingJob.getChannel(), it.nextInt());
+            if (dependentJob != null) {
+                dependentJobs.add(dependentJob);
+            }
+        }
+        return dependentJobs;
+    }
+
+    /**
+     * @param craftingJob A crafting job.
+     * @return All related jobs, sorted by id, as jobs are calculated before the jobs that depend on them.
+     */
+    protected List<CraftingJob> getRelatedJobs(CraftingJob craftingJob) {
+        return craftingNetwork.getCraftingJobDependencyGraph().getRelatedCraftingJobs(craftingJob).stream()
+                .sorted(Comparator.comparingInt(CraftingJob::getId))
+                .toList();
+    }
+
+    /**
+     * Give the given instance to the jobs that are missing it.
+     * @param craftingJobs The jobs to give to, in order of priority.
+     * @param instance The instance to give.
+     * @param quantity The maximum quantity to give.
+     * @param simulatedQuantities The quantities that were already given to each job while simulating.
+     * @param simulate Simulate mode.
+     * @return The quantity that was given.
+     */
+    protected long assignToJobs(List<CraftingJob> craftingJobs, T instance, long quantity, Int2LongMap simulatedQuantities, boolean simulate) {
+        IIngredientMatcher<T, M> matcher = ingredientComponent.getMatcher();
+        long remainingQuantity = quantity;
+        for (CraftingJob craftingJob : craftingJobs) {
+            long missingQuantity = craftingJob.getMissingIngredientQuantity(ingredientComponent, matcher.withQuantity(instance, remainingQuantity))
+                    - simulatedQuantities.get(craftingJob.getId());
+            long assignedQuantity = Math.min(missingQuantity, remainingQuantity);
+            if (assignedQuantity > 0) {
+                if (simulate) {
+                    simulatedQuantities.mergeLong(craftingJob.getId(), assignedQuantity, Long::sum);
+                } else {
+                    craftingJob.addToIngredientsStorageBuffer(ingredientComponent, matcher.withQuantity(instance, assignedQuantity));
+                }
+                remainingQuantity -= assignedQuantity;
+                if (remainingQuantity == 0) {
+                    break;
+                }
+            }
+        }
+        return quantity - remainingQuantity;
     }
 
     // If no prototypes for this component type for this crafting job for this job entry are pending.

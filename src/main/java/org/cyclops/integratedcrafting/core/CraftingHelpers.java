@@ -4,6 +4,8 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.core.Direction;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.minecraft.world.level.block.Block;
@@ -689,6 +691,29 @@ public class CraftingHelpers {
     }
 
     /**
+     * Order crafting jobs by when the calculation assigned ingredients from storage to them:
+     * first a job itself, and then its dependencies one by one, which have ascending ids.
+     * Reserving ingredients in another order could give them to a job that has to wait for their original job.
+     * @param craftingJobDependencyGraph The crafting job dependency graph.
+     * @return The ordered crafting jobs.
+     */
+    protected static Collection<CraftingJob> getCraftingJobsInCalculationOrder(CraftingJobDependencyGraph craftingJobDependencyGraph) {
+        Int2ObjectMap<CraftingJob> orderedJobs = new Int2ObjectLinkedOpenHashMap<>();
+        addCraftingJobsInCalculationOrder(craftingJobDependencyGraph, craftingJobDependencyGraph.getCraftingJobs().stream()
+                .filter(craftingJob -> craftingJobDependencyGraph.getDependents(craftingJob).isEmpty()).toList(), orderedJobs);
+        return orderedJobs.values();
+    }
+
+    private static void addCraftingJobsInCalculationOrder(CraftingJobDependencyGraph craftingJobDependencyGraph,
+                                                          Collection<CraftingJob> craftingJobs, Int2ObjectMap<CraftingJob> orderedJobs) {
+        craftingJobs.stream().sorted(Comparator.comparingInt(CraftingJob::getId)).forEach(craftingJob -> {
+            if (orderedJobs.putIfAbsent(craftingJob.getId(), craftingJob) == null) {
+                addCraftingJobsInCalculationOrder(craftingJobDependencyGraph, craftingJobDependencyGraph.getDependencies(craftingJob), orderedJobs);
+            }
+        });
+    }
+
+    /**
      * Schedule all crafting jobs in the given dependency graph in the given network.
      *
      * @param craftingNetwork            The target crafting network.
@@ -726,7 +751,7 @@ public class CraftingHelpers {
                                             boolean notifyInitiator) throws UnavailableCraftingInterfacesException {
         List<CraftingJob> startedJobs = Lists.newArrayList();
         craftingNetwork.getCraftingJobDependencyGraph().importDependencies(craftingJobDependencyGraph);
-        for (CraftingJob craftingJob : craftingJobDependencyGraph.getCraftingJobs()) {
+        for (CraftingJob craftingJob : getCraftingJobsInCalculationOrder(craftingJobDependencyGraph)) {
             // Set before scheduling, as scheduling may distribute the job over multiple crafting
             // interfaces, in which case it is replaced by clones that have to inherit this.
             if (initiator != null) {

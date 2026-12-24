@@ -7,6 +7,8 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntCollection;
 import it.unimi.dsi.fastutil.ints.IntIterator;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
+import it.unimi.dsi.fastutil.ints.IntSet;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
@@ -16,6 +18,7 @@ import org.cyclops.commoncapabilities.api.capability.recipehandler.IRecipeDefini
 import org.cyclops.integratedcrafting.core.CraftingHelpers;
 
 import javax.annotation.Nullable;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -78,6 +81,35 @@ public class CraftingJobDependencyGraph {
     }
 
     /**
+     * Get all crafting jobs that are directly or indirectly linked to the given crafting job.
+     * These are the unfinished jobs that were scheduled together with it.
+     * @param craftingJob A crafting job.
+     * @return A new collection with all related crafting jobs, without the given crafting job.
+     */
+    public Collection<CraftingJob> getRelatedCraftingJobs(CraftingJob craftingJob) {
+        IntSet visited = new IntOpenHashSet();
+        IntArrayList queue = new IntArrayList();
+        visited.add(craftingJob.getId());
+        queue.add(craftingJob.getId());
+        for (int i = 0; i < queue.size(); i++) {
+            int id = queue.getInt(i);
+            for (IntCollection linkedIds : Arrays.asList(dependencies.get(id), dependents.get(id))) {
+                if (linkedIds != null) {
+                    IntIterator it = linkedIds.iterator();
+                    while (it.hasNext()) {
+                        int linkedId = it.nextInt();
+                        if (visited.add(linkedId)) {
+                            queue.add(linkedId);
+                        }
+                    }
+                }
+            }
+        }
+        queue.removeInt(0);
+        return getCraftingJobs(queue);
+    }
+
+    /**
      * Resolve the given crafting job ids into their crafting jobs, skipping the ids that are unknown.
      * @param craftingJobIds Crafting job ids, may be null if no ids are stored.
      * @return A new collection with the resolved crafting jobs.
@@ -110,6 +142,18 @@ public class CraftingJobDependencyGraph {
     }
 
     public void onCraftingJobFinished(CraftingJob craftingJob, boolean finishInvalidDependencies) {
+        // Hand over dependencies that are still running to our dependents, so that they remain related
+        if (!finishInvalidDependencies) {
+            for (CraftingJob dependent : getDependents(craftingJob)) {
+                for (CraftingJob dependency : getDependencies(craftingJob)) {
+                    if (!dependent.getDependencyCraftingJobs().contains(dependency.getId())) {
+                        dependent.addDependency(dependency);
+                    }
+                    addDependency(dependent, dependency);
+                }
+            }
+        }
+
         // Remove the job instance reference
         removeCraftingJobId(craftingJob);
 
@@ -143,7 +187,13 @@ public class CraftingJobDependencyGraph {
             IntIterator removedDependenciesIt = removedDependencies.iterator();
             while (removedDependenciesIt.hasNext()) {
                 int dependency = removedDependenciesIt.nextInt();
-                dependents.remove(dependency);
+                IntCollection dependencyDependents = dependents.get(dependency);
+                if (dependencyDependents != null) {
+                    dependencyDependents.rem(craftingJob.getId());
+                    if (dependencyDependents.isEmpty()) {
+                        dependents.remove(dependency);
+                    }
+                }
                 if (finishInvalidDependencies) {
                     onCraftingJobFinished(craftingJobs.get(dependency), true);
                 }
