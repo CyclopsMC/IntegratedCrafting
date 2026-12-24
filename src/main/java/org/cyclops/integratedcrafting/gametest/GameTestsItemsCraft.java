@@ -397,6 +397,35 @@ public class GameTestsItemsCraft {
     }
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testItemsCraftAudioReadersWithRedstoneSurplus(GameTestHelper helper) {
+        GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
+        Item audioReader = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("integrateddynamics", "part_audio_reader"));
+        Item variableTransformerInput = BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("integrateddynamics", "variable_transformer_input"));
+
+        // The redstone of one redstone block is enough for all missing note blocks
+        ChestBlockEntity chestIn = helper.getBlockEntity(POS.east());
+        chestIn.setItem(0, new ItemStack(Items.NOTE_BLOCK, 1));
+        chestIn.setItem(1, new ItemStack(Items.OAK_LOG, 14));
+        chestIn.setItem(2, new ItemStack(Items.REDSTONE_BLOCK, 1));
+        chestIn.setItem(3, new ItemStack(variableTransformerInput, 2));
+
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(0, RecipeType.CRAFTING, ResourceLocation.fromNamespaceAndPath("integrateddynamics", "crafting/part_audio_reader")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(1, RecipeType.CRAFTING, ResourceLocation.fromNamespaceAndPath("minecraft", "note_block")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(2, RecipeType.CRAFTING, ResourceLocation.fromNamespaceAndPath("minecraft", "oak_planks")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(3, RecipeType.CRAFTING, ResourceLocation.fromNamespaceAndPath("minecraft", "redstone")));
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(audioReader, 2));
+
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(countItems(chestIn, audioReader), 2, "Audio reader amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.REDSTONE), 2, "Redstone amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.REDSTONE_BLOCK), 0, "Redstone block amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.NOTE_BLOCK), 0, "Note block amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.OAK_PLANKS), 0, "Planks amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.OAK_LOG), 0, "Log amount is incorrect");
+        });
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
     public void testItemsCraftChestsFromFewPlanksOfLaterAlternative(GameTestHelper helper) {
         GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
 
