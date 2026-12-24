@@ -289,7 +289,8 @@ public class CraftingJobDependencyGraph {
         }
         // Next, try merging the mergee's jobs into the target dependency jobs
         // If no corresponding target dependency job exists, just add the dependency directly to target as dependency.
-        for (Integer dependencyCraftingJobId : mergee.getDependencyCraftingJobs()) {
+        // Iterate over a copy, as dependencies are removed from the mergee
+        for (int dependencyCraftingJobId : new IntArrayList(mergee.getDependencyCraftingJobs())) {
             CraftingJob dependencyCraftingJob = this.getCraftingJob(dependencyCraftingJobId);
             CraftingJob existingDependencyJob = dependencyRecipeJobs.get(dependencyCraftingJob.getRecipe());
             if (existingDependencyJob != null) {
