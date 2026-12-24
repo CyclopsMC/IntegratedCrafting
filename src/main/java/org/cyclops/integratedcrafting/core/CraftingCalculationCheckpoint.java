@@ -15,7 +15,6 @@ import org.cyclops.integratedcrafting.api.crafting.CraftingJob;
 import org.cyclops.integratedcrafting.api.crafting.CraftingJobDependencyGraph;
 
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
@@ -51,14 +50,7 @@ public class CraftingCalculationCheckpoint {
             Map<IngredientComponent<?, ?>, IngredientCollectionPrototypeMap<?, ?>> memory) {
         Map<IngredientComponent<?, ?>, IngredientCollectionPrototypeMap<?, ?>> copy = new IdentityHashMap<>();
         for (Map.Entry<IngredientComponent<?, ?>, IngredientCollectionPrototypeMap<?, ?>> entry : memory.entrySet()) {
-            IngredientCollectionPrototypeMap instances = new IngredientCollectionPrototypeMap<>(entry.getKey(), true);
-            // Copy raw quantities, as instances such as item stacks can not hold the negative quantities of surpluses.
-            Iterator<Map.Entry<Object, Long>> it = ((IngredientCollectionPrototypeMap) entry.getValue()).prototypeIterator();
-            while (it.hasNext()) {
-                Map.Entry<Object, Long> prototypeQuantity = it.next();
-                instances.setQuantity(prototypeQuantity.getKey(), prototypeQuantity.getValue());
-            }
-            copy.put(entry.getKey(), instances);
+            copy.put(entry.getKey(), CraftingHelpers.copySimulatedExtractionMemory(entry.getValue()));
         }
         return copy;
     }

@@ -4,6 +4,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -359,6 +360,65 @@ public class GameTestsItemsCraft {
             helper.assertValueEqual(countItems(chestIn, Items.CHEST), 2, "Chest amount is incorrect");
             helper.assertValueEqual(countItems(chestIn, Items.OAK_PLANKS), 1, "Oak planks amount is incorrect");
             helper.assertValueEqual(countItems(chestIn, Items.BIRCH_PLANKS), 48, "Birch planks amount is incorrect");
+        });
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testItemsCraftAudioReadersWithNoteBlocksFromStorageAndCrafted(GameTestHelper helper) {
+        GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
+        Item audioReader = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("integrateddynamics", "part_audio_reader"));
+        Item variableTransformerInput = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("integrateddynamics", "variable_transformer_input"));
+
+        // Enough for one of the missing note blocks, the others need both their planks and redstone to be crafted
+        ChestBlockEntity chestIn = helper.getBlockEntity(POS.east(), ChestBlockEntity.class);
+        chestIn.setItem(0, new ItemStack(Items.NOTE_BLOCK, 1));
+        chestIn.setItem(1, new ItemStack(Items.OAK_PLANKS, 8));
+        chestIn.setItem(2, new ItemStack(Items.REDSTONE, 1));
+        chestIn.setItem(3, new ItemStack(Items.OAK_LOG, 12));
+        chestIn.setItem(4, new ItemStack(Items.REDSTONE_BLOCK, 1));
+        chestIn.setItem(5, new ItemStack(variableTransformerInput, 2));
+
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(0, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("integrateddynamics", "crafting/part_audio_reader")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(1, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "note_block")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(2, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "oak_planks")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(3, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "redstone")));
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(audioReader, 2));
+
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(countItems(chestIn, audioReader), 2, "Audio reader amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.REDSTONE), 3, "Redstone amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.NOTE_BLOCK), 0, "Note block amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.OAK_PLANKS), 0, "Planks amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.OAK_LOG), 0, "Log amount is incorrect");
+        });
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testItemsCraftAudioReadersWithRedstoneSurplus(GameTestHelper helper) {
+        GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
+        Item audioReader = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("integrateddynamics", "part_audio_reader"));
+        Item variableTransformerInput = BuiltInRegistries.ITEM.getValue(Identifier.fromNamespaceAndPath("integrateddynamics", "variable_transformer_input"));
+
+        // The redstone of one redstone block is enough for all missing note blocks
+        ChestBlockEntity chestIn = helper.getBlockEntity(POS.east(), ChestBlockEntity.class);
+        chestIn.setItem(0, new ItemStack(Items.NOTE_BLOCK, 1));
+        chestIn.setItem(1, new ItemStack(Items.OAK_LOG, 14));
+        chestIn.setItem(2, new ItemStack(Items.REDSTONE_BLOCK, 1));
+        chestIn.setItem(3, new ItemStack(variableTransformerInput, 2));
+
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(0, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("integrateddynamics", "crafting/part_audio_reader")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(1, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "note_block")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(2, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "oak_planks")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(3, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "redstone")));
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(audioReader, 2));
+
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(countItems(chestIn, audioReader), 2, "Audio reader amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.REDSTONE), 2, "Redstone amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.REDSTONE_BLOCK), 0, "Redstone block amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.NOTE_BLOCK), 0, "Note block amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.OAK_PLANKS), 0, "Planks amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.OAK_LOG), 0, "Log amount is incorrect");
         });
     }
 
