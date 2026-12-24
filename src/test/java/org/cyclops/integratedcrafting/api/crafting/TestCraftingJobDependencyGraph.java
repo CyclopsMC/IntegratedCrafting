@@ -3,6 +3,7 @@ package org.cyclops.integratedcrafting.api.crafting;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import org.cyclops.commoncapabilities.api.capability.recipehandler.IRecipeDefinition;
 import org.cyclops.commoncapabilities.api.capability.recipehandler.RecipeDefinition;
 import org.cyclops.commoncapabilities.api.ingredient.IngredientComponent;
@@ -265,7 +266,41 @@ public class TestCraftingJobDependencyGraph {
 
         g.onCraftingJobFinished(J1);
 
-        assertThat(Sets.newHashSet(g.getCraftingJobs()), equalTo(Sets.newHashSet(J2, J3)));
+        assertThat(Sets.newHashSet(g.getCraftingJobs()), equalTo(Sets.newHashSet(J0, J2, J3)));
+        assertThat(Sets.newHashSet(g.getDependencies(J0)), equalTo(Sets.newHashSet(J2)));
+        assertThat(Sets.newHashSet(g.getDependents(J2)), equalTo(Sets.newHashSet(J0)));
+        assertThat(J0.getDependencyCraftingJobs(), equalTo(new IntArrayList(new int[]{J2.getId()})));
+    }
+
+    @Test
+    public void testOnFinishedKeepsOtherDependents() {
+        g.addDependency(J0, J2);
+        g.addDependency(J1, J2);
+
+        g.onCraftingJobFinished(J0);
+
+        assertThat(Sets.newHashSet(g.getDependents(J2)), equalTo(Sets.newHashSet(J1)));
+        assertThat(Sets.newHashSet(g.getDependencies(J1)), equalTo(Sets.newHashSet(J2)));
+    }
+
+    @Test
+    public void testGetRelatedCraftingJobs() {
+        g.addDependency(J0, J1);
+        g.addDependency(J0, J2);
+        g.addDependency(J2, J3);
+        CraftingJob unrelated = new CraftingJob(4, 0, null, 1, null);
+        g.addCraftingJobId(unrelated);
+
+        assertThat(Sets.newHashSet(g.getRelatedCraftingJobs(J0)), equalTo(Sets.newHashSet(J1, J2, J3)));
+        assertThat(Sets.newHashSet(g.getRelatedCraftingJobs(J1)), equalTo(Sets.newHashSet(J0, J2, J3)));
+        assertThat(Sets.newHashSet(g.getRelatedCraftingJobs(J3)), equalTo(Sets.newHashSet(J0, J1, J2)));
+        assertThat(Sets.newHashSet(g.getRelatedCraftingJobs(unrelated)), equalTo(Sets.newHashSet()));
+
+        // J2 finishes before its dependency J3
+        g.onCraftingJobFinished(J2);
+
+        assertThat(Sets.newHashSet(g.getRelatedCraftingJobs(J1)), equalTo(Sets.newHashSet(J0, J3)));
+        assertThat(Sets.newHashSet(g.getRelatedCraftingJobs(J3)), equalTo(Sets.newHashSet(J0, J1)));
     }
 
     @Test

@@ -1,8 +1,18 @@
 # Changelog for Minecraft 26.1.2
 All notable changes to this project will be documented in this file.
 
+<a name="26.1.2-1.8.6"></a>
+## [26.1.2-1.8.6](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.5...26.1.2-1.8.6) - 2026-12-24 11:06:59
+
+
+### Fixed
+* Fix recursive ingredient alternatives failing the whole crafting job (#279)
+* Fix ingredients of unused alternatives being lost when preparing crafting jobs (#278)
+* Fix split stacks in the ingredients buffer of crafting jobs (#276)
+* Fix crafting jobs getting stuck on ingredients that parent and child jobs share (#275), Closes #274
+
 <a name="26.1.2-1.8.5"></a>
-## [26.1.2-1.8.5](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.4...26.1.2-1.8.5) - 2026-12-20 17:33:41
+## [26.1.2-1.8.5](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.4...26.1.2-1.8.5) - 2026-12-20 17:33:41 +0100
 
 
 ### Fixed
