@@ -1179,10 +1179,7 @@ public class CraftingHelpers {
 
             // Iterate over all alternatives for this input slot, and take the first matching ingredient.
             List<MissingIngredients.PrototypedWithRequested<T, M>> missingAlternatives = Lists.newArrayList();
-            IngredientCollectionPrototypeMap<T, M> simulatedExtractionMemoryAlternative = simulate ? new IngredientCollectionPrototypeMap<>(ingredientComponent, true) : null;
-            if (simulate) {
-                simulatedExtractionMemoryAlternative.addAll(simulatedExtractionMemory);
-            }
+            IngredientCollectionPrototypeMap<T, M> simulatedExtractionMemoryAlternative = simulate ? copySimulatedExtractionMemory(simulatedExtractionMemory) : null;
             for (IPrototypedIngredient<T, M> inputPrototype : inputPrototypes.getAlternatives()) {
                 boolean inputReusable = recipe.isInputReusable(ingredientComponent, inputIndex);
                 IngredientCollectionPrototypeMap<T, M> simulatedExtractionMemoryBuffer = simulate ? new IngredientCollectionPrototypeMap<>(ingredientComponent, true) : null;
@@ -1369,6 +1366,24 @@ public class CraftingHelpers {
                 inputInstances,
                 collectMissingIngredients ? new MissingIngredients<>(missingElements) : null
         );
+    }
+
+    /**
+     * Copy the raw quantities of a simulated extraction memory,
+     * as instances such as item stacks can not hold the negative quantities of surpluses.
+     * @param memory A simulated extraction memory.
+     * @param <T> The instance type.
+     * @param <M> The matching condition parameter.
+     * @return A copy of the memory.
+     */
+    public static <T, M> IngredientCollectionPrototypeMap<T, M> copySimulatedExtractionMemory(IngredientCollectionPrototypeMap<T, M> memory) {
+        IngredientCollectionPrototypeMap<T, M> copy = new IngredientCollectionPrototypeMap<>(memory.getComponent(), true);
+        Iterator<Map.Entry<T, Long>> it = memory.prototypeIterator();
+        while (it.hasNext()) {
+            Map.Entry<T, Long> prototypeQuantity = it.next();
+            copy.setQuantity(prototypeQuantity.getKey(), prototypeQuantity.getValue());
+        }
+        return copy;
     }
 
     protected static <T, M> boolean isEmptyOrNull(IIngredientMatcher<T, M> matcher, @Nullable T instance) {

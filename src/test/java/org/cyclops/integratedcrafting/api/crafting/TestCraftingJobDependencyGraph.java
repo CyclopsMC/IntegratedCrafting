@@ -443,6 +443,38 @@ public class TestCraftingJobDependencyGraph {
     }
 
     @Test
+    public void testMergeCraftingJobsDependenciesMultipleNonMatching() {
+        Map<IngredientComponent<?, ?>, List<?>> o1 = Maps.newIdentityHashMap();
+        o1.put(IngredientComponentStubs.SIMPLE, Lists.newArrayList(0L));
+        IRecipeDefinition R1 = new RecipeDefinition(Maps.newIdentityHashMap(), new MixedIngredients(o1));
+        Map<IngredientComponent<?, ?>, List<?>> o2 = Maps.newIdentityHashMap();
+        o2.put(IngredientComponentStubs.SIMPLE, Lists.newArrayList(1L));
+        IRecipeDefinition R2 = new RecipeDefinition(Maps.newIdentityHashMap(), new MixedIngredients(o2));
+
+        CraftingJob J10D = new CraftingJob(1000, 0, R1, 1, new MixedIngredients(Maps.newIdentityHashMap()));
+        CraftingJob J11D = new CraftingJob(1001, 0, R2, 1, new MixedIngredients(Maps.newIdentityHashMap()));
+
+        g.addCraftingJobId(J0);
+        J1.addDependency(J10D);
+        J1.addDependency(J11D);
+        g.addDependency(J1, J10D);
+        g.addDependency(J1, J11D);
+
+        g.mergeCraftingJobs(J0, J1, true);
+
+        assertThat(Sets.newHashSet(g.getCraftingJobs()), equalTo(Sets.newHashSet(J0, J10D, J11D)));
+        assertThat(J0.getAmount(), equalTo(2));
+
+        assertThat(J0.getDependencyCraftingJobs(), equalTo(Lists.newArrayList(1000, 1001)));
+        assertThat(g.getDependencies(J0), equalTo(Lists.newArrayList(J10D, J11D)));
+
+        assertThat(J10D.getDependentCraftingJobs(), equalTo(Lists.newArrayList(0)));
+        assertThat(g.getDependents(J10D), equalTo(Lists.newArrayList(J0)));
+        assertThat(J11D.getDependentCraftingJobs(), equalTo(Lists.newArrayList(0)));
+        assertThat(g.getDependents(J11D), equalTo(Lists.newArrayList(J0)));
+    }
+
+    @Test
     public void testMergeCraftingJobsDependenciesMatchingAndNonMatching() {
         IRecipeDefinition R0 = new RecipeDefinition(Maps.newIdentityHashMap(), new MixedIngredients(Maps.newIdentityHashMap()));
         Map<IngredientComponent<?, ?>, List<?>> o1 = Maps.newIdentityHashMap();
