@@ -10,13 +10,13 @@ import org.cyclops.commoncapabilities.api.ingredient.MixedIngredients;
 import org.cyclops.commoncapabilities.api.ingredient.PrototypedIngredient;
 import org.cyclops.integratedcrafting.api.crafting.CraftingJob;
 import org.cyclops.integratedcrafting.api.crafting.ICraftingResultsSink;
-import org.cyclops.integratedcrafting.api.network.ICraftingNetwork;
 import org.cyclops.integratedcrafting.core.network.CraftingNetwork;
 import org.cyclops.integratedcrafting.ingredient.IngredientComponentStubs;
 import org.cyclops.integrateddynamics.core.network.IIngredientChannelInsertPreConsumer;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -29,12 +29,12 @@ import static org.junit.Assert.assertThat;
  */
 public class TestPendingCraftingJobResultIndexObserver {
 
-    private ICraftingNetwork craftingNetwork;
+    private TestCraftingNetwork craftingNetwork;
     private IRecipeDefinition recipe;
 
     @Before
     public void beforeEach() {
-        this.craftingNetwork = new CraftingNetwork();
+        this.craftingNetwork = new TestCraftingNetwork();
         Map<IngredientComponent<?, ?>, List<?>> outputs = Maps.newIdentityHashMap();
         outputs.put(IngredientComponentStubs.SIMPLE, Lists.newArrayList(1L));
         this.recipe = new RecipeDefinition(Maps.newIdentityHashMap(), new MixedIngredients(outputs));
@@ -108,6 +108,101 @@ public class TestPendingCraftingJobResultIndexObserver {
 
         assertThat(jobA.getAmount(), equalTo(0));
         assertThat(jobB.getAmount(), equalTo(0));
+    }
+
+    @Test
+    public void testSurplusGoesToRelatedJobsAfterDependents() {
+        CraftingJobHandler handler = newHandler();
+        CraftingJob producer = newProducingJob(handler, 10, 4);
+        CraftingJob dependent = newJobMissing(20, 1);
+        CraftingJob related = newJobMissing(1, 1);
+        CraftingJob relatedLater = newJobMissing(2, 1);
+        CraftingJob root = newJobMissing(30, 0);
+        CraftingJob unrelated = newJobMissing(3, 1);
+        addDependency(dependent, producer);
+        addDependency(root, dependent);
+        addDependency(root, relatedLater);
+        addDependency(root, related);
+
+        assertThat(insertOne(handler), equalTo(0L));
+        assertThat(getMissing(dependent, related, relatedLater), equalTo(Lists.newArrayList(0L, 1L, 1L)));
+        assertThat(insertOne(handler), equalTo(0L));
+        assertThat(getMissing(dependent, related, relatedLater), equalTo(Lists.newArrayList(0L, 0L, 1L)));
+        assertThat(insertOne(handler), equalTo(0L));
+        assertThat(getMissing(dependent, related, relatedLater), equalTo(Lists.newArrayList(0L, 0L, 0L)));
+        assertThat("the remaining surplus goes to storage", insertOne(handler), equalTo(1L));
+        assertThat(getMissing(unrelated), equalTo(Lists.newArrayList(1L)));
+    }
+
+    @Test
+    public void testSurplusGoesToRelatedJobsWhenDependentFinishedEarly() {
+        CraftingJobHandler handler = newHandler();
+        CraftingJob producer = newProducingJob(handler, 1, 1);
+        CraftingJob dependent = newJobMissing(2, 0);
+        CraftingJob related = newJobMissing(3, 1);
+        CraftingJob root = newJobMissing(4, 0);
+        addDependency(dependent, producer);
+        addDependency(root, dependent);
+        addDependency(root, related);
+        craftingNetwork.getCraftingJobDependencyGraph().onCraftingJobFinished(dependent);
+
+        assertThat(insertOne(handler), equalTo(0L));
+        assertThat(getMissing(related), equalTo(Lists.newArrayList(0L)));
+    }
+
+    @Test
+    public void testSimulationMatchesInsertion() {
+        CraftingJobHandler handler = newHandler();
+        CraftingJob producer = newProducingJob(handler, 1, 2);
+        CraftingJob dependent = newJobMissing(2, 1);
+        addDependency(dependent, producer);
+
+        // This resolves two crafting operations at once, while the dependent only misses the output of one
+        assertThat(newObserver(handler).addIngredient(2L, 2L, 0, true).remaining(), equalTo(1L));
+        assertThat(newObserver(handler).addIngredient(2L, 2L, 0, false).remaining(), equalTo(1L));
+    }
+
+    protected long insertOne(CraftingJobHandler handler) {
+        return newObserver(handler).addIngredient(1L, 1L, 0, false).remaining();
+    }
+
+    protected static List<Long> getMissing(CraftingJob... craftingJobs) {
+        return Arrays.stream(craftingJobs)
+                .map(craftingJob -> craftingJob.getMissingIngredientQuantity(IngredientComponentStubs.SIMPLE, 1L))
+                .toList();
+    }
+
+    protected void addDependency(CraftingJob craftingJob, CraftingJob dependency) {
+        craftingJob.addDependency(dependency);
+        craftingNetwork.getCraftingJobDependencyGraph().addDependency(craftingJob, dependency);
+    }
+
+    protected CraftingJob newProducingJob(CraftingJobHandler handler, int id, int amount) {
+        CraftingJob craftingJob = craftingNetwork.addCraftingJob(new CraftingJob(id, 0, recipe, amount, new MixedIngredients(Maps.newIdentityHashMap())));
+        for (int i = 0; i < amount; i++) {
+            Map<IngredientComponent<?, ?>, List<IPrototypedIngredient<?, ?>>> pendingIngredients = Maps.newIdentityHashMap();
+            pendingIngredients.put(IngredientComponentStubs.SIMPLE, Lists.newArrayList(
+                    new PrototypedIngredient<>(IngredientComponentStubs.SIMPLE, 1L, false)));
+            handler.addCraftingJobProcessingPendingIngredientsEntry(craftingJob, pendingIngredients);
+        }
+        return craftingJob;
+    }
+
+    protected CraftingJob newJobMissing(int id, long quantity) {
+        CraftingJob craftingJob = craftingNetwork.addCraftingJob(new CraftingJob(id, 0, recipe, 1, new MixedIngredients(Maps.newIdentityHashMap())));
+        if (quantity > 0) {
+            craftingJob.getLastMissingIngredients().put(IngredientComponentStubs.SIMPLE, new MissingIngredients<>(Lists.newArrayList(
+                    new MissingIngredients.Element<>(Lists.newArrayList(new MissingIngredients.PrototypedWithRequested<>(
+                            new PrototypedIngredient<>(IngredientComponentStubs.SIMPLE, quantity, true), quantity)), false))));
+        }
+        return craftingJob;
+    }
+
+    protected static class TestCraftingNetwork extends CraftingNetwork {
+        public CraftingJob addCraftingJob(CraftingJob craftingJob) {
+            addCraftingJob(craftingJob.getChannel(), craftingJob, null);
+            return craftingJob;
+        }
     }
 
 }
