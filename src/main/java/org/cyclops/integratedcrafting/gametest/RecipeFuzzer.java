@@ -14,6 +14,7 @@ import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.item.crafting.SmithingTrimRecipe;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import org.apache.logging.log4j.Level;
@@ -219,6 +220,10 @@ public class RecipeFuzzer {
 
     // Skip recipes with a different output for each craft, and recipes that damage their ingredients
     protected static boolean isPredictable(Recipe<?> recipe, IRecipeDefinition definition, ItemStack output) {
+        // Their output in the recipe definition is a random armor piece, which differs between game starts
+        if (recipe instanceof SmithingTrimRecipe) {
+            return false;
+        }
         if (recipe instanceof CraftingRecipe craftingRecipe) {
             // Like the crafting table, which fills its grid from the first slot
             List<ItemStack> grid = Lists.newArrayList(Collections.nCopies(9, ItemStack.EMPTY));
