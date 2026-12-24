@@ -1,0 +1,8 @@
+As always, don't forget to backup your world before updating!
+Requires CyclopsCore version 1.31.0 or higher.
+
+Fixes:
+* Fix recursive ingredient alternatives failing the whole crafting job (#279)
+* Fix ingredients of unused alternatives being lost when preparing crafting jobs (#278)
+* Fix split stacks in the ingredients buffer of crafting jobs (#276)
+* Fix crafting jobs getting stuck on ingredients that parent and child jobs share (#275), Closes #274
