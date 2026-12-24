@@ -1,6 +1,5 @@
 package org.cyclops.integratedcrafting.api.crafting;
 
-import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -13,14 +12,11 @@ import org.cyclops.commoncapabilities.api.ingredient.IIngredientMatcher;
 import org.cyclops.commoncapabilities.api.ingredient.IMixedIngredients;
 import org.cyclops.commoncapabilities.api.ingredient.IngredientComponent;
 import org.cyclops.commoncapabilities.api.ingredient.MixedIngredients;
-import org.cyclops.cyclopscore.ingredient.collection.IngredientList;
-import org.cyclops.cyclopscore.ingredient.storage.IngredientComponentStorageSlottedCollectionWrapper;
 import org.cyclops.integratedcrafting.core.CraftingHelpers;
 import org.cyclops.integratedcrafting.core.MissingIngredients;
 
 import javax.annotation.Nullable;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -148,33 +144,24 @@ public class CraftingJob {
         return quantityMissing;
     }
 
+    /**
+     * Merge the given instance into the buffer, without changing the missing ingredients.
+     * @param ingredientComponent An ingredient component type.
+     * @param instance An instance.
+     * @param <T> The instance type.
+     * @param <M> The matching condition parameter.
+     */
+    public <T, M> void mergeIntoIngredientsStorageBuffer(IngredientComponent<T, M> ingredientComponent, T instance) {
+        // Equal instances must be stacked, as only the first matching one is considered when extracting.
+        this.setIngredientsStorageBuffer(CraftingHelpers.mergeMixedIngredients(this.getIngredientsStorageBuffer(),
+                MixedIngredients.ofInstance(ingredientComponent, instance)));
+    }
+
     public <T, M> void addToIngredientsStorageBuffer(IngredientComponent<T, M> ingredientComponent, T instance) {
-        // Add instance to the buffer
-        IIngredientMatcher<T, M> matcher = ingredientComponent.getMatcher();
-        IMixedIngredients buffer = this.getIngredientsStorageBuffer();
-        if (!buffer.getComponents().contains(ingredientComponent)) {
-            Map<IngredientComponent<?, ?>, List<?>> mixedIngredientsRaw = Maps.newIdentityHashMap();
-            for (IngredientComponent<?, ?> component : buffer.getComponents()) {
-                mixedIngredientsRaw.put(component, buffer.getInstances(component));
-            }
-            List<T> list = Lists.newArrayList();
-            mixedIngredientsRaw.put(ingredientComponent, list);
-            list.add(instance);
-            buffer = new MixedIngredients(mixedIngredientsRaw);
-            this.setIngredientsStorageBuffer(buffer);
-        } else {
-            List<T> instances = buffer.getInstances(ingredientComponent);
-            if (!instances.stream().anyMatch(matcher::isEmpty)) {
-                // Make sure we have at least one empty slot available, to guarantee insertion can succeed.
-                instances.add(matcher.getEmptyInstance());
-            }
-            T remaining = new IngredientComponentStorageSlottedCollectionWrapper<>(new IngredientList<>(ingredientComponent, instances), Integer.MAX_VALUE, Integer.MAX_VALUE).insert(instance, false);
-            if (!matcher.isEmpty(remaining)) {
-                throw new IllegalStateException(String.format("Unable to insert %s into the crafting job buffer, remaining: %s", instances, remaining));
-            }
-        }
+        this.mergeIntoIngredientsStorageBuffer(ingredientComponent, instance);
 
         // If the instance was a missing ingredient, remove it
+        IIngredientMatcher<T, M> matcher = ingredientComponent.getMatcher();
         long instanceQuantity = matcher.getQuantity(instance);
         MissingIngredients<?, ?> missingIngredients = this.lastMissingIngredients.get(ingredientComponent);
         if (missingIngredients != null) {
@@ -348,7 +335,7 @@ public class CraftingJob {
         }
         craftingJob.setNotifyInitiator(tag.getBoolean("notifyInitiator"));
         craftingJob.setIgnoreDependencyCheck(tag.getBoolean("ignoreDependencyCheck"));
-        craftingJob.setIngredientsStorageBuffer(ingredientsStorageBuffer);
+        craftingJob.setIngredientsStorageBuffer(CraftingHelpers.compressMixedIngredients(ingredientsStorageBuffer)); // TODO: rm compression in next major, as older versions could split stacks
         return craftingJob;
     }
 

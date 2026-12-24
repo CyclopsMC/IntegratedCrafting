@@ -3734,7 +3734,7 @@ public class TestCraftingHelpers {
     /* ------------ getCraftingJobBufferStorageGetter ------------ */
 
     @Test
-    public void testCraftingJobBufferInstanceInMultipleSlots() {
+    public void testCraftingJobBufferIngredientsDeliveredAfterEmptiedSlot() {
         // A recipe that needs the same ingredient in 6 slots
         ComplexStack a = new ComplexStack(ComplexStack.Group.A, 0, 1, null);
         ComplexStack b = new ComplexStack(ComplexStack.Group.B, 0, 1, null);
