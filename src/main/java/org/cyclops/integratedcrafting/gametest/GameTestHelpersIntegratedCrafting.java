@@ -228,7 +228,8 @@ public class GameTestHelpersIntegratedCrafting {
                     RecipeDisplay display = recipeCrafting.display().get(0);
                     if (display instanceof ShapelessCraftingRecipeDisplay displayCrafting && displayCrafting.ingredients().get(ingredientSlot) instanceof SlotDisplay.TagSlotDisplay slotTag) {
                         tag = slotTag.tag().location().toString();
-                    } else if (display instanceof ShapedCraftingRecipeDisplay displayCrafting && slot < displayCrafting.ingredients().size() && displayCrafting.ingredients().get(slot) instanceof SlotDisplay.TagSlotDisplay slotTag) {
+                    } else if (display instanceof ShapedCraftingRecipeDisplay displayCrafting && displayCrafting.ingredients().stream()
+                            .filter(ingredient -> !(ingredient instanceof SlotDisplay.Empty)).toList().get(ingredientSlot) instanceof SlotDisplay.TagSlotDisplay slotTag) {
                         tag = slotTag.tag().location().toString();
                     }
                 }

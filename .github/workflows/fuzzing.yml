@@ -6,10 +6,12 @@ on:
   push:
     paths:
       - src/main/java/org/cyclops/integratedcrafting/gametest/GameTestsFuzzing.java
+      - src/main/java/org/cyclops/integratedcrafting/gametest/RecipeFuzzer.java
       - .github/workflows/fuzzing.yml
   pull_request:
     paths:
       - src/main/java/org/cyclops/integratedcrafting/gametest/GameTestsFuzzing.java
+      - src/main/java/org/cyclops/integratedcrafting/gametest/RecipeFuzzer.java
       - .github/workflows/fuzzing.yml
 
 concurrency:
