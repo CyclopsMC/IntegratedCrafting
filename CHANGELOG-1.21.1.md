@@ -1,8 +1,18 @@
 # Changelog for Minecraft 1.21.1
 All notable changes to this project will be documented in this file.
 
+<a name="1.21.1-1.8.5"></a>
+## [1.21.1-1.8.5](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.4...1.21.1-1.8.5) - 2026-12-24 10:59:47
+
+
+### Fixed
+* Fix recursive ingredient alternatives failing the whole crafting job (#279)
+* Fix ingredients of unused alternatives being lost when preparing crafting jobs (#278)
+* Fix split stacks in the ingredients buffer of crafting jobs (#276)
+* Fix crafting jobs getting stuck on ingredients that parent and child jobs share (#275), Closes #274
+
 <a name="1.21.1-1.8.4"></a>
-## [1.21.1-1.8.4](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.3...1.21.1-1.8.4) - 2026-12-20 17:24:29
+## [1.21.1-1.8.4](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.3...1.21.1-1.8.4) - 2026-12-20 17:24:29 +0100
 
 
 ### Fixed

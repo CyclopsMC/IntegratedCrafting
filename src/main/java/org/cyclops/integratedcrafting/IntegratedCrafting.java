@@ -28,8 +28,10 @@ import org.cyclops.integratedcrafting.core.CraftingProcessOverrides;
 import org.cyclops.integratedcrafting.gametest.GameTestsAdvancements;
 import org.cyclops.integratedcrafting.gametest.GameTestsAttunedRecipes;
 import org.cyclops.integratedcrafting.gametest.GameTestsAttunedTarget;
+import org.cyclops.integratedcrafting.gametest.GameTestsCraftingCalculationCheckpoint;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingInterfaceTargetMachine;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingInterfaceVariableStore;
+import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobBuffer;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobDependencies;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobFinishedEvent;
 import org.cyclops.integratedcrafting.gametest.GameTestsCraftingJobPersistence;
@@ -40,6 +42,7 @@ import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftBusyTarget;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftEnumerated;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftNetworkRebuild;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftNonBlockingInsertFailure;
+import org.cyclops.integratedcrafting.gametest.GameTestsItemsCraftSharedIngredients;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsMechanicalDryingBasin;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsMechanicalSqueezer;
 import org.cyclops.integratedcrafting.gametest.GameTestsItemsSmithing;
@@ -164,8 +167,10 @@ public class IntegratedCrafting extends ModBaseNeoForge<IntegratedCrafting> {
                 GameTestsAdvancements.class,
                 GameTestsAttunedRecipes.class,
                 GameTestsAttunedTarget.class,
+                GameTestsCraftingCalculationCheckpoint.class,
                 GameTestsCraftingInterfaceTargetMachine.class,
                 GameTestsCraftingInterfaceVariableStore.class,
+                GameTestsCraftingJobBuffer.class,
                 GameTestsCraftingJobDependencies.class,
                 GameTestsCraftingJobFinishedEvent.class,
                 GameTestsCraftingJobPersistence.class,
@@ -175,6 +180,7 @@ public class IntegratedCrafting extends ModBaseNeoForge<IntegratedCrafting> {
                 GameTestsItemsCraftEnumerated.class,
                 GameTestsItemsCraftNetworkRebuild.class,
                 GameTestsItemsCraftNonBlockingInsertFailure.class,
+                GameTestsItemsCraftSharedIngredients.class,
                 GameTestsItemsMechanicalDryingBasin.class,
                 GameTestsItemsSmithing.class,
                 GameTestsItemsMechanicalSqueezer.class,

@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeType;
@@ -22,6 +23,7 @@ import org.cyclops.commoncapabilities.api.capability.recipehandler.IRecipeDefini
 import org.cyclops.commoncapabilities.api.capability.recipehandler.PrototypedIngredientAlternativesItemStackTag;
 import org.cyclops.commoncapabilities.api.capability.recipehandler.PrototypedIngredientAlternativesList;
 import org.cyclops.commoncapabilities.api.capability.recipehandler.RecipeDefinition;
+import org.cyclops.commoncapabilities.api.ingredient.IPrototypedIngredient;
 import org.cyclops.commoncapabilities.api.ingredient.IngredientComponent;
 import org.cyclops.commoncapabilities.api.ingredient.MixedIngredients;
 import org.cyclops.commoncapabilities.api.ingredient.PrototypedIngredient;
@@ -339,6 +341,55 @@ public class GameTestsItemsCraft {
             helper.assertValueEqual(chestIn.getItem(0).getCount(), 1, Component.literal("Slot 1 amount is incorrect"));
             helper.assertValueEqual(chestIn.getItem(1).getCount(), 0, Component.literal("Slot 1 amount is incorrect"));
         });
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testItemsCraftChestsFromMixedPlanks(GameTestHelper helper) {
+        GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
+
+        // Oak planks are the first planks of the tag, but there are not enough of them for one slot
+        ChestBlockEntity chestIn = helper.getBlockEntity(POS.east(), ChestBlockEntity.class);
+        chestIn.setItem(0, new ItemStack(Items.OAK_PLANKS, 1));
+        chestIn.setItem(1, new ItemStack(Items.BIRCH_PLANKS, 64));
+
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(0, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "chest")));
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(Items.CHEST, 2));
+
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(countItems(chestIn, Items.CHEST), 2, "Chest amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.OAK_PLANKS), 1, "Oak planks amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.BIRCH_PLANKS), 48, "Birch planks amount is incorrect");
+        });
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testItemsCraftChestsFromFewPlanksOfLaterAlternative(GameTestHelper helper) {
+        GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
+
+        // Birch planks are not the first planks of the tag, and most of them must be crafted
+        ChestBlockEntity chestIn = helper.getBlockEntity(POS.east(), ChestBlockEntity.class);
+        chestIn.setItem(0, new ItemStack(Items.BIRCH_PLANKS, 1));
+        chestIn.setItem(1, new ItemStack(Items.BIRCH_LOG, 4));
+
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(0, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "chest")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(1, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "birch_planks")));
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(Items.CHEST, 2));
+
+        helper.succeedWhen(() -> {
+            helper.assertValueEqual(countItems(chestIn, Items.CHEST), 2, "Chest amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.BIRCH_PLANKS), 1, "Birch planks amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.BIRCH_LOG), 0, "Birch log amount is incorrect");
+        });
+    }
+
+    private static int countItems(ChestBlockEntity chest, Item item) {
+        int count = 0;
+        for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            if (chest.getItem(slot).is(item)) {
+                count += chest.getItem(slot).getCount();
+            }
+        }
+        return count;
     }
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
@@ -1040,6 +1091,58 @@ public class GameTestsItemsCraft {
             helper.assertValueEqual(chestIn.getItem(4).getItem(), Items.IRON_INGOT, "Slot 4 item is incorrect");
             helper.assertValueEqual(chestIn.getItem(4).getCount(), 1, "Slot 4 amount is incorrect");
         });
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testItemsCraftOrangeWoolSkippingRecursiveAlternative(GameTestHelper helper) {
+        GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
+
+        ChestBlockEntity chestIn = helper.getBlockEntity(POS.east(), ChestBlockEntity.class);
+        chestIn.setItem(0, new ItemStack(Items.ORANGE_DYE));
+        chestIn.setItem(1, new ItemStack(Items.STRING, 4));
+
+        // Blue wool comes first, but it can only be crafted via the lapis <-> lapis block cycle
+        PartTypeInterfaceCrafting.State interfaceState = positions.interfaceStates().get(0);
+        interfaceState.getInventoryVariables().setItem(0, createVariableForRecipeWithAlternatives(helper, Lists.newArrayList(
+                Lists.newArrayList(new ItemStack(Items.ORANGE_DYE)),
+                Lists.newArrayList(new ItemStack(Items.BLUE_WOOL), new ItemStack(Items.WHITE_WOOL))
+        ), new ItemStack(Items.ORANGE_WOOL)));
+        interfaceState.getInventoryVariables().setItem(1, createVariableForRecipeWithAlternatives(helper, Lists.newArrayList(
+                Lists.newArrayList(new ItemStack(Items.BLUE_DYE)),
+                Lists.newArrayList(new ItemStack(Items.WHITE_WOOL))
+        ), new ItemStack(Items.BLUE_WOOL)));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(2, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "blue_dye")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(3, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "lapis_lazuli")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(4, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "lapis_block")));
+        positions.interfaceRecipeAdders().get(0).accept(Triple.of(5, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "white_wool_from_string")));
+
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(Items.ORANGE_WOOL));
+
+        helper.succeedWhen(() -> {
+            IPartStateWriter partStateWriter = (IPartStateWriter) PartHelpers.getPart(positions.writer()).getState();
+            helper.assertTrue(partStateWriter.getErrors(CraftingAspects.Write.ITEMSTACK_CRAFT).isEmpty(), "Active aspect has errors");
+
+            helper.assertValueEqual(countItems(chestIn, Items.ORANGE_WOOL), 1, "Orange wool amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.ORANGE_DYE), 0, "Orange dye amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.STRING), 0, "String amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.WHITE_WOOL), 0, "White wool amount is incorrect");
+        });
+    }
+
+    private static ItemStack createVariableForRecipeWithAlternatives(GameTestHelper helper, List<List<ItemStack>> inputs, ItemStack output) {
+        List<IPrototypedIngredientAlternatives<?, ?>> alternatives = Lists.newArrayList();
+        for (List<ItemStack> input : inputs) {
+            List<IPrototypedIngredient<ItemStack, Integer>> prototypes = Lists.newArrayList();
+            for (ItemStack itemStack : input) {
+                prototypes.add(new PrototypedIngredient<>(IngredientComponents.ITEMSTACK, itemStack, ItemMatch.ITEM | ItemMatch.DATA));
+            }
+            alternatives.add(new PrototypedIngredientAlternativesList<>(prototypes));
+        }
+        Map<IngredientComponent<?, ?>, List<IPrototypedIngredientAlternatives<?, ?>>> recipeIn = Maps.newIdentityHashMap();
+        recipeIn.put(IngredientComponents.ITEMSTACK, alternatives);
+        Map<IngredientComponent<?, ?>, List<?>> recipeOut = Maps.newIdentityHashMap();
+        recipeOut.put(IngredientComponents.ITEMSTACK, Lists.newArrayList(output));
+        return createVariableForValue(helper.getLevel(), ValueTypes.OBJECT_RECIPE, ValueObjectTypeRecipe.ValueRecipe.of(new RecipeDefinition(recipeIn, new MixedIngredients(recipeOut))));
     }
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)

@@ -4,6 +4,10 @@ import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
+import it.unimi.dsi.fastutil.ints.Int2ObjectLinkedOpenHashMap;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.ints.IntList;
 import net.minecraft.core.Direction;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 import net.minecraft.world.level.block.Block;
@@ -294,6 +298,7 @@ public class CraftingHelpers {
         Map<IngredientComponent<?, ?>, List<?>> firstIngredientsStorage = Collections.emptyMap();
         List<CraftingJob> firstPartialCraftingJobs = Lists.newArrayList();
         RecursiveCraftingRecipeException firstRecursiveException = null;
+        IntList abandonedCraftingJobIds = new IntArrayList();
         while (recipes.hasNext()) {
             IRecipeDefinition recipe = recipes.next();
 
@@ -303,6 +308,8 @@ public class CraftingHelpers {
             int amount = (int) Math.ceil(((float) instanceQuantity) / (float) recipeOutputQuantity);
 
             // Calculate jobs for the given recipe
+            CraftingCalculationCheckpoint checkpoint = new CraftingCalculationCheckpoint(simulatedExtractionMemory,
+                    extractionMemoryReusable, craftingJobsGraph);
             try {
                 PartialCraftingJobCalculation result = calculateCraftingJobs(recipeIndex, channel,
                         storageGetter, recipe, amount, craftMissing,
@@ -315,14 +322,19 @@ public class CraftingHelpers {
                         firstPartialCraftingJobs = result.getPartialCraftingJobs();
                     }
                 } else {
+                    CraftingCalculationCheckpoint.removeCraftingJobs(craftingJobsGraph, abandonedCraftingJobIds);
                     return result.getCraftingJob();
                 }
             } catch (RecursiveCraftingRecipeException e) {
                 if (firstRecursiveException == null) {
                     firstRecursiveException = e;
                 }
-                continue;
             }
+
+            // Abandoned recipes must not hold on to the ingredients they reserved.
+            // Their jobs are only removed once another recipe is valid, as failure reporting refers to them.
+            checkpoint.restoreExtractionMemories();
+            abandonedCraftingJobIds.addAll(checkpoint.getAddedCraftingJobIds());
         }
 
         if (firstRecursiveException != null) {
@@ -493,8 +505,18 @@ public class CraftingHelpers {
         for (MissingIngredients.Element<T, M> missingElement : missingIngredients.getElements()) {
             CraftingJob dependency = null;
             T dependencyInstance = null;
+            MissingIngredients.PrototypedWithRequested<T, M> dependencyAlternative = null;
             boolean skipDependency = false;
             UnknownCraftingRecipeException firstError = null;
+            RecursiveCraftingRecipeException firstRecursiveError = null;
+            IntList abandonedCraftingJobIds = new IntArrayList();
+            // Crafting an alternative out of another alternative of the same element is never needed,
+            // as that other alternative can be used directly instead.
+            // So we consider all alternatives as parents, which prevents exploring all their permutations.
+            Set<IPrototypedIngredient> childDependencies = Sets.newHashSet(parentDependencies);
+            for (MissingIngredients.PrototypedWithRequested<T, M> prototypedAlternative : missingElement.getAlternatives()) {
+                childDependencies.add(getUnitPrototype(prototypedAlternative.getRequestedPrototype()));
+            }
             // Loop over all prototype alternatives, at least one has to match.
             for (MissingIngredients.PrototypedWithRequested<T, M> prototypedAlternative : missingElement.getAlternatives()) {
                 // Check if the missing element is reusable, and was triggered for craft earlier.
@@ -564,24 +586,21 @@ public class CraftingHelpers {
                 }
 
                 // Try to craft the given prototype
+                CraftingCalculationCheckpoint checkpoint = new CraftingCalculationCheckpoint(simulatedExtractionMemory,
+                        extractionMemoryReusable, craftingJobsGraph);
                 try {
-                    Set<IPrototypedIngredient> childDependencies = Sets.newHashSet(parentDependencies);
-                    IPrototypedIngredient<T, M> dependencyPrototype = prototype;
-                    if (dependencyMatcher.getQuantity(dependencyPrototype.getPrototype()) != 1) {
-                        // Ensure 1-quantity is stored, for proper comparisons in future calls.
-                        dependencyPrototype = new PrototypedIngredient<>(dependencyComponent,
-                                dependencyMatcher.withQuantity(prototype.getPrototype(), 1),
-                                prototype.getCondition());
-                    }
-                    if (!childDependencies.add(dependencyPrototype)) {
+                    if (parentDependencies.contains(getUnitPrototype(prototype))) {
                         throw new RecursiveCraftingRecipeException(prototype);
                     }
 
+                    // Only the first error is reported, so later alternatives don't have to collect missing recipes.
                     dependency = calculateCraftingJobs(recipeIndex, channel, storageGetter,
                             dependencyComponent, prototype.getPrototype(),
                             prototype.getCondition(), true, simulatedExtractionMemory, extractionMemoryReusable,
-                            identifierGenerator, craftingJobsGraph, childDependencies, collectMissingRecipes);
+                            identifierGenerator, craftingJobsGraph, childDependencies,
+                            collectMissingRecipes && firstError == null);
                     dependencyInstance = prototype.getPrototype();
+                    dependencyAlternative = prototypedAlternative;
 
                     // The prototype is valid,
                     // so we can finally store our temporary surplus
@@ -623,16 +642,28 @@ public class CraftingHelpers {
                                 e.getIngredient(), prototypedAlternative.getQuantityMissing(),
                                 e.getMissingChildRecipes(), compressMixedIngredients(e.getIngredientsStorage()), e.getPartialCraftingJobs());
                     }
+                } catch (RecursiveCraftingRecipeException e) {
+                    // A recursive alternative does not prevent other alternatives from being valid
+                    if (firstRecursiveError == null) {
+                        firstRecursiveError = e;
+                    }
                 }
+                checkpoint.restoreExtractionMemories();
+                abandonedCraftingJobIds.addAll(checkpoint.getAddedCraftingJobIds());
             }
 
             // Check if this dependency can be skipped
             if (skipDependency) {
+                CraftingCalculationCheckpoint.removeCraftingJobs(craftingJobsGraph, abandonedCraftingJobIds);
                 continue;
             }
 
             // If no valid crafting recipe was found for the current sub-instance, re-throw its error
             if (dependency == null) {
+                // Missing ingredients are more useful to report than recursion, which only shows that an alternative was a dead end.
+                if (firstError == null && firstRecursiveError != null) {
+                    throw firstRecursiveError;
+                }
                 missingDependencies.add(firstError);
                 if (collectMissingRecipes) {
                     continue;
@@ -642,11 +673,15 @@ public class CraftingHelpers {
             }
 
             // --- When we reach this point, a valid sub-recipe was found ---
+            CraftingCalculationCheckpoint.removeCraftingJobs(craftingJobsGraph, abandonedCraftingJobIds);
 
             // Update our simulatedExtractionMemory to indicate that the dependency's
             // instance should not be extracted anymore.
+            // The missing quantity was only reserved for the first alternative, so that one is reduced if another one is crafted.
+            MissingIngredients.PrototypedWithRequested<T, M> reservedAlternative = missingElement.getAlternatives().get(0);
             ((IngredientCollectionPrototypeMap<T, M>) simulatedExtractionMemory.get(dependencyComponent))
-                    .remove(dependencyInstance);
+                    .remove(dependencyAlternative == reservedAlternative ? dependencyInstance : dependencyMatcher.withQuantity(
+                            reservedAlternative.getRequestedPrototype().getPrototype(), reservedAlternative.getQuantityMissing()));
 
             // If the dependency instance is reusable, mark it as available in our reusable extraction memory
             if (missingElement.isInputReusable()) {
@@ -665,6 +700,16 @@ public class CraftingHelpers {
         }
 
         return new PartialCraftingJobCalculationDependency(missingDependencies, dependencies.values());
+    }
+
+    /**
+     * @param prototype A prototype.
+     * @return The prototype with quantity one, so that it can be compared to other prototypes regardless of quantity.
+     */
+    protected static <T, M> IPrototypedIngredient<T, M> getUnitPrototype(IPrototypedIngredient<T, M> prototype) {
+        IIngredientMatcher<T, M> matcher = prototype.getComponent().getMatcher();
+        return new PrototypedIngredient<>(prototype.getComponent(), matcher.withQuantity(prototype.getPrototype(), 1),
+                prototype.getCondition());
     }
 
     // Helper function for calculateCraftingJobDependencyComponent
@@ -687,6 +732,29 @@ public class CraftingHelpers {
                 simulatedExtractionMemory.setQuantity(instance, quantity);
             }
         }
+    }
+
+    /**
+     * Order crafting jobs by when the calculation assigned ingredients from storage to them:
+     * first a job itself, and then its dependencies one by one, which have ascending ids.
+     * Reserving ingredients in another order could give them to a job that has to wait for their original job.
+     * @param craftingJobDependencyGraph The crafting job dependency graph.
+     * @return The ordered crafting jobs.
+     */
+    protected static Collection<CraftingJob> getCraftingJobsInCalculationOrder(CraftingJobDependencyGraph craftingJobDependencyGraph) {
+        Int2ObjectMap<CraftingJob> orderedJobs = new Int2ObjectLinkedOpenHashMap<>();
+        addCraftingJobsInCalculationOrder(craftingJobDependencyGraph, craftingJobDependencyGraph.getCraftingJobs().stream()
+                .filter(craftingJob -> craftingJobDependencyGraph.getDependents(craftingJob).isEmpty()).toList(), orderedJobs);
+        return orderedJobs.values();
+    }
+
+    private static void addCraftingJobsInCalculationOrder(CraftingJobDependencyGraph craftingJobDependencyGraph,
+                                                          Collection<CraftingJob> craftingJobs, Int2ObjectMap<CraftingJob> orderedJobs) {
+        craftingJobs.stream().sorted(Comparator.comparingInt(CraftingJob::getId)).forEach(craftingJob -> {
+            if (orderedJobs.putIfAbsent(craftingJob.getId(), craftingJob) == null) {
+                addCraftingJobsInCalculationOrder(craftingJobDependencyGraph, craftingJobDependencyGraph.getDependencies(craftingJob), orderedJobs);
+            }
+        });
     }
 
     /**
@@ -727,7 +795,7 @@ public class CraftingHelpers {
                                             boolean notifyInitiator) throws UnavailableCraftingInterfacesException {
         List<CraftingJob> startedJobs = Lists.newArrayList();
         craftingNetwork.getCraftingJobDependencyGraph().importDependencies(craftingJobDependencyGraph);
-        for (CraftingJob craftingJob : craftingJobDependencyGraph.getCraftingJobs()) {
+        for (CraftingJob craftingJob : getCraftingJobsInCalculationOrder(craftingJobDependencyGraph)) {
             // Set before scheduling, as scheduling may distribute the job over multiple crafting
             // interfaces, in which case it is replaced by clones that have to inherit this.
             if (initiator != null) {
@@ -1107,6 +1175,7 @@ public class CraftingHelpers {
             boolean hasInputInstance = false;
             IngredientCollectionPrototypeMap<T, M> simulatedExtractionMemoryBufferFirst = null;
             IIngredientCollectionMutable<T, M> extractionMemoryReusableBufferFirst = null;
+            MissingIngredients.PrototypedWithRequested<T, M> firstMissingAlternative = null;
 
             // Iterate over all alternatives for this input slot, and take the first matching ingredient.
             List<MissingIngredients.PrototypedWithRequested<T, M>> missingAlternatives = Lists.newArrayList();
@@ -1119,21 +1188,21 @@ public class CraftingHelpers {
                 IngredientCollectionPrototypeMap<T, M> simulatedExtractionMemoryBuffer = simulate ? new IngredientCollectionPrototypeMap<>(ingredientComponent, true) : null;
                 IIngredientCollectionMutable<T, M> extractionMemoryReusableBuffer = inputReusable ? new IngredientHashSet<>(ingredientComponent) : null;
                 boolean shouldBreak = false;
+                inputInstance = null;
+                MissingIngredients.PrototypedWithRequested<T, M> missingAlternative = null;
 
                 // Multiply required prototype if recipe quantity is higher than one, AND if the input is NOT reusable.
                 if (recipeOutputQuantity > 1 && !inputReusable) {
                     inputPrototype = multiplyPrototypedIngredient(inputPrototype, recipeOutputQuantity);
                 }
 
-                // If the prototype is empty, we can skip network extraction
+                long prototypeQuantity = matcher.getQuantity(inputPrototype.getPrototype());
                 if (matcher.isEmpty(inputPrototype.getPrototype())) {
+                    // If the prototype is empty, we can skip network extraction
                     inputInstance = inputPrototype.getPrototype();
                     hasInputInstance = true;
-                    break;
-                }
-
-                long prototypeQuantity = matcher.getQuantity(inputPrototype.getPrototype());
-                if (inputReusable && extractionMemoryReusable.contains(inputPrototype.getPrototype())) {
+                    shouldBreak = true;
+                } else if (inputReusable && extractionMemoryReusable.contains(inputPrototype.getPrototype())) {
                     // If the reusable item has been extracted before, mark as valid, and don't extract again.
                     inputInstance = inputPrototype.getComponent().getMatcher().getEmptyInstance();
                     hasInputInstance = true;
@@ -1172,7 +1241,7 @@ public class CraftingHelpers {
                                 long quantityMissingTotal = newQuantity - quantityExtracted;
                                 long quantityMissingRelative = quantityMissingTotal - quantityMissingPrevious;
 
-                                missingAlternatives.add(new MissingIngredients.PrototypedWithRequested<>(inputPrototype, quantityMissingRelative));
+                                missingAlternative = new MissingIngredients.PrototypedWithRequested<>(inputPrototype, quantityMissingRelative);
                                 inputInstance = matcher.withQuantity(inputPrototype.getPrototype(), prototypeQuantity - quantityMissingRelative);
                                 simulatedExtractionMemoryAlternative.setQuantity(inputPrototype.getPrototype(), quantityMissingTotal);
                                 // Original prototype quantity because we what can be extracted from storage and what could NOT be extracted from storage should be added to the simulation extraction memory.
@@ -1212,20 +1281,31 @@ public class CraftingHelpers {
                             }
                         } else if (collectMissingIngredients) {
                             long quantityMissing = prototypeQuantity - quantityExtracted;
-                            missingAlternatives.add(new MissingIngredients.PrototypedWithRequested<>(inputPrototype, quantityMissing));
+                            missingAlternative = new MissingIngredients.PrototypedWithRequested<>(inputPrototype, quantityMissing);
                         }
                     }
                 }
 
-                if (!setFirstInputInstance || shouldBreak) {
+                // Keep the first fully available alternative, or otherwise the first partially available one.
+                // Extracted instances of the other alternatives are not used, so they are put back.
+                if (!setFirstInputInstance || shouldBreak || (isEmptyOrNull(matcher, firstInputInstance) && !isEmptyOrNull(matcher, inputInstance))) {
+                    if (!simulate && setFirstInputInstance) {
+                        insertExtracted(storage, matcher, firstInputInstance);
+                    }
                     setFirstInputInstance = true;
                     firstInputInstance = inputInstance;
+                    firstMissingAlternative = missingAlternative;
                     simulatedExtractionMemoryBufferFirst = simulatedExtractionMemoryBuffer;
                     if (inputReusable) {
                         extractionMemoryReusableBufferFirst = extractionMemoryReusableBuffer;
                     } else {
                         extractionMemoryReusableBufferFirst = null;
                     }
+                } else if (!simulate) {
+                    insertExtracted(storage, matcher, inputInstance);
+                }
+                if (missingAlternative != null) {
+                    missingAlternatives.add(missingAlternative);
                 }
 
                 if (shouldBreak) {
@@ -1249,22 +1329,29 @@ public class CraftingHelpers {
                 if (!simulate && !collectMissingIngredients) {
                     // But first, re-insert all already-extracted instances
                     for (T instance : inputInstances) {
-                        T remaining = storage.insert(instance, false);
-                        if (!matcher.isEmpty(remaining)) {
-                            throw new IllegalStateException(String.format("Extraction for a crafting recipe failed " +
-                                    "due to inconsistent insertion behaviour by destination in simulation " +
-                                    "and non-simulation: %s. Lost: %s", storage, remaining));
-                        }
+                        insertExtracted(storage, matcher, instance);
                     }
+                    insertExtracted(storage, matcher, firstInputInstance);
                 }
 
                 if (!collectMissingIngredients) {
                     // This input failed, return immediately
                     return Pair.of(null, null);
                 } else {
-                    // Multiply missing collection if recipe quantity is higher than one
+                    // The other alternatives were put back, so they are missing completely.
+                    // The kept one comes first, as the planner assumes that its missing quantity was reserved.
                     if (missingAlternatives.size() > 0) {
-                        missingElements.add(new MissingIngredients.Element<>(missingAlternatives, recipe.isInputReusable(ingredientComponent, inputIndex)));
+                        List<MissingIngredients.PrototypedWithRequested<T, M>> elementAlternatives = Lists.newArrayList();
+                        if (firstMissingAlternative != null) {
+                            elementAlternatives.add(firstMissingAlternative);
+                        }
+                        for (MissingIngredients.PrototypedWithRequested<T, M> missingAlternative : missingAlternatives) {
+                            if (missingAlternative != firstMissingAlternative) {
+                                elementAlternatives.add(new MissingIngredients.PrototypedWithRequested<>(missingAlternative.getRequestedPrototype(),
+                                        matcher.getQuantity(missingAlternative.getRequestedPrototype().getPrototype())));
+                            }
+                        }
+                        missingElements.add(new MissingIngredients.Element<>(elementAlternatives, recipe.isInputReusable(ingredientComponent, inputIndex)));
                     }
                 }
             }
@@ -1282,6 +1369,26 @@ public class CraftingHelpers {
                 inputInstances,
                 collectMissingIngredients ? new MissingIngredients<>(missingElements) : null
         );
+    }
+
+    protected static <T, M> boolean isEmptyOrNull(IIngredientMatcher<T, M> matcher, @Nullable T instance) {
+        return instance == null || matcher.isEmpty(instance);
+    }
+
+    protected static <T, M> void insertExtracted(IIngredientComponentStorage<T, M> storage, IIngredientMatcher<T, M> matcher, @Nullable T instance) {
+        if (isEmptyOrNull(matcher, instance)) {
+            return;
+        }
+        if (storage instanceof IngredientChannelAdapter)
+            ((IngredientChannelAdapter) storage).disableLimits();
+        T remaining = storage.insert(instance, false);
+        if (storage instanceof IngredientChannelAdapter)
+            ((IngredientChannelAdapter) storage).enableLimits();
+        if (!matcher.isEmpty(remaining)) {
+            throw new IllegalStateException(String.format("Extraction for a crafting recipe failed " +
+                    "due to inconsistent insertion behaviour by destination in simulation " +
+                    "and non-simulation: %s. Lost: %s", storage, remaining));
+        }
     }
 
     /**
@@ -1663,15 +1770,14 @@ public class CraftingHelpers {
      * Insert the ingredients of the given ingredient component type into the target to make it start crafting.
      *
      * If insertion in non-simulation mode fails,
-     * ingredients will be re-inserted into the network.
+     * ingredients will be inserted into the given sink.
      *
      * @param ingredientComponent The ingredient component type.
      * @param capabilityType capabilityType The type of capability, usually Block.class, Item.class, or Entity.class.
      * @param capabilityGetter A capability provider.
-     * @param capabilityTarget The capability target for error reporting.
      * @param side The target side.
      * @param ingredients The ingredients to insert.
-     * @param storageFallback The storage to insert any failed ingredients back into. Can be null in simulation mode.
+     * @param failureSink Ingredients that failed to be inserted will be inserted to this sink.
      * @param simulate If insertion should be simulated.
      * @param <T> The instance type.
      * @param <M> The matching condition parameter.
@@ -1680,10 +1786,9 @@ public class CraftingHelpers {
     public static <T, M, C> boolean insertIngredientCrafting(IngredientComponent<T, M> ingredientComponent,
                                                           Class<?> capabilityType,
                                                           ICapabilityGetter<Direction> capabilityGetter,
-                                                          Object capabilityTarget,
                                                           @Nullable Direction side,
                                                           IMixedIngredients ingredients,
-                                                          IIngredientComponentStorage<T, M> storageFallback,
+                                                          ICraftingResultsSink failureSink,
                                                           boolean simulate) {
         IIngredientMatcher<T, M> matcher = ingredientComponent.getMatcher();
         IIngredientComponentStorage<T, M> storage = ingredientComponent.getStorage(capabilityType, capabilityGetter, side);
@@ -1694,25 +1799,14 @@ public class CraftingHelpers {
             instancesMap.put(ingredientComponent, instances);
             instances = compressMixedIngredients(new MixedIngredients(instancesMap)).getInstances(ingredientComponent);
         }
-        List<T> failedInstances = Lists.newArrayList();
         boolean ok = true;
         for (T instance : instances) {
             T remaining = storage.insert(instance, simulate);
             if (!matcher.isEmpty(remaining)) {
                 ok = false;
                 if (!simulate) {
-                    failedInstances.add(remaining);
+                    failureSink.addResult(ingredientComponent, remaining);
                 }
-            }
-        }
-
-        // If we had failed insertions, try to insert them back into the network.
-        for (T instance : failedInstances) {
-            T remaining = storageFallback.insert(instance, false);
-            if (!matcher.isEmpty(remaining)) {
-                throw new IllegalStateException(String.format("Insertion for a crafting recipe failed " +
-                        "due to inconsistent insertion behaviour by destination in simulation " +
-                        "and non-simulation: %s. Lost: %s", capabilityTarget, instances));
             }
         }
 
@@ -1723,17 +1817,17 @@ public class CraftingHelpers {
      * Insert the ingredients of all applicable ingredient component types into the target to make it start crafting.
      *
      * If insertion in non-simulation mode fails,
-     * ingredients will be inserted into the given fallback storage.
+     * ingredients will be inserted into the given sink.
      *
      * @param targetGetter A function to get the target position.
      * @param ingredients The ingredients to insert.
-     * @param storageFallbackGetter A function to get the storage to insert failed ingredients into.
+     * @param failureSink Ingredients that failed to be inserted will be inserted to this sink.
      * @param simulate If insertion should be simulated.
      * @return If all instances could be inserted.
      */
     public static boolean insertCrafting(Function<IngredientComponent<?, ?>, PartPos> targetGetter,
                                          IMixedIngredients ingredients,
-                                         Function<IngredientComponent<?, ?>, IIngredientComponentStorage> storageFallbackGetter,
+                                         ICraftingResultsSink failureSink,
                                          boolean simulate) {
         Map<IngredientComponent<?, ?>, BlockEntity> tileMap = Maps.newIdentityHashMap();
 
@@ -1751,11 +1845,10 @@ public class CraftingHelpers {
         // Next, insert the instances into the respective tiles
         boolean ok = true;
         for (Map.Entry<IngredientComponent<?, ?>, BlockEntity> entry : tileMap.entrySet()) {
-            IIngredientComponentStorage<?, ?> storageFallback = simulate ? null : storageFallbackGetter.apply(entry.getKey());
             if (!insertIngredientCrafting((IngredientComponent) entry.getKey(),
-                    Block.class, ICapabilityGetter.forBlockEntity(entry.getValue()), entry.getValue(),
+                    Block.class, ICapabilityGetter.forBlockEntity(entry.getValue()),
                     targetGetter.apply(entry.getKey()).getSide(), ingredients,
-                    storageFallback, simulate)) {
+                    failureSink, simulate)) {
                 ok = false;
             }
         }

@@ -706,7 +706,7 @@ public class CraftingJobHandler {
 
         // Fallback to default crafting insertion, failed ingredients go back to the job's buffer.
         return CraftingHelpers.insertCrafting(targetGetter, ingredients,
-                CraftingHelpers.getCraftingJobBufferStorageGetter(craftingJob), simulate);
+                craftingJob::mergeIntoIngredientsStorageBuffer, simulate);
     }
 
     protected void insertLoopNonBlocking(INetwork network, int channel, PartPos targetPos, CraftingJob craftingJob) {
