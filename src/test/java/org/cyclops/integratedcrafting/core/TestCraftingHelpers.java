@@ -27,11 +27,13 @@ import org.cyclops.integratedcrafting.ingredient.IngredientComponentStubs;
 import org.junit.Before;
 import org.junit.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.hamcrest.CoreMatchers.*;
 import static org.junit.Assert.assertThat;
@@ -485,6 +487,7 @@ public class TestCraftingHelpers {
     @Test
     public void testGetIngredientRecipeInputsValidStorageRecipeComplexCollectMissing() {
         // The storage contents are not sufficient
+        // Only the first partially available alternative is kept, so the others are missing completely
         IngredientCollectionPrototypeMap<ComplexStack, Integer> simulatedExtractionMemory = new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX, true);
         Pair<List<ComplexStack>, MissingIngredients<ComplexStack, Integer>> inputs = CraftingHelpers.getIngredientRecipeInputs(
                 storageValid, IngredientComponentStubs.COMPLEX, recipeComplex, true, simulatedExtractionMemory, new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX),
@@ -502,7 +505,7 @@ public class TestCraftingHelpers {
                         ),
                         new MissingIngredients.PrototypedWithRequested<>(
                                 new PrototypedIngredient<>(IngredientComponentStubs.COMPLEX, CA027_, ComplexStack.Match.EXACT),
-                                26
+                                27
                         )
                 ), false),
                 new MissingIngredients.Element<>(Lists.newArrayList(
@@ -512,7 +515,7 @@ public class TestCraftingHelpers {
                         ),
                         new MissingIngredients.PrototypedWithRequested<>(
                                 new PrototypedIngredient<>(IngredientComponentStubs.COMPLEX, CA93B, ComplexStack.Match.EXACT),
-                                2
+                                3
                         )
                 ), false)
         ))));
@@ -595,6 +598,93 @@ public class TestCraftingHelpers {
                         )
                 ), false)
         ))));
+    }
+
+    private static IRecipeDefinition createRecipeWithAlternatives(int slots, ComplexStack... alternatives) {
+        List<IPrototypedIngredient<ComplexStack, Integer>> prototypes = Arrays.stream(alternatives)
+                .<IPrototypedIngredient<ComplexStack, Integer>>map(alternative -> new PrototypedIngredient<>(IngredientComponentStubs.COMPLEX, alternative, ComplexStack.Match.EXACT))
+                .toList();
+        Map<IngredientComponent<?, ?>, List<IPrototypedIngredientAlternatives<?, ?>>> inputs = Maps.newIdentityHashMap();
+        inputs.put(IngredientComponentStubs.COMPLEX, Lists.newArrayList(Collections.nCopies(slots, new PrototypedIngredientAlternativesList<>(prototypes))));
+        Map<IngredientComponent<?, ?>, List<?>> outputs = Maps.newIdentityHashMap();
+        outputs.put(IngredientComponentStubs.COMPLEX, Lists.newArrayList(CC01_));
+        return new RecipeDefinition(inputs, new MixedIngredients(outputs));
+    }
+
+    private static MissingIngredients.Element<ComplexStack, Integer> createMissingElement(ComplexStack prototype1, long missing1, ComplexStack prototype2, long missing2) {
+        return new MissingIngredients.Element<>(Lists.newArrayList(
+                new MissingIngredients.PrototypedWithRequested<>(new PrototypedIngredient<>(IngredientComponentStubs.COMPLEX, prototype1, ComplexStack.Match.EXACT), missing1),
+                new MissingIngredients.PrototypedWithRequested<>(new PrototypedIngredient<>(IngredientComponentStubs.COMPLEX, prototype2, ComplexStack.Match.EXACT), missing2)
+        ), false);
+    }
+
+    @Test
+    public void testGetIngredientRecipeInputsAlternativesFirstPartialPutBack() {
+        IngredientCollectionPrototypeMap<ComplexStack, Integer> contents = new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX);
+        IIngredientComponentStorage<ComplexStack, Integer> storage = new IngredientComponentStorageCollectionWrapper<>(contents);
+        storage.insert(CA01_, false);
+        storage.insert(CB03_, false);
+
+        // The first alternative is extracted partially, but the second one is used
+        Pair<List<ComplexStack>, MissingIngredients<ComplexStack, Integer>> inputs = CraftingHelpers.getIngredientRecipeInputs(
+                storage, IngredientComponentStubs.COMPLEX, createRecipeWithAlternatives(1, CA01_, CB01_), false,
+                new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX, true), new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX),
+                true, 2);
+        assertThat(inputs.getLeft(), equalTo(Lists.newArrayList(CB02_)));
+        assertThat(inputs.getRight(), equalTo(new MissingIngredients<>(Lists.newArrayList())));
+        assertThat(contents.getQuantity(CA01_), equalTo(1L));
+        assertThat(contents.getQuantity(CB01_), equalTo(1L));
+    }
+
+    @Test
+    public void testGetIngredientRecipeInputsAlternativesSecondPartialKept() {
+        IngredientCollectionPrototypeMap<ComplexStack, Integer> contents = new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX);
+        IIngredientComponentStorage<ComplexStack, Integer> storage = new IngredientComponentStorageCollectionWrapper<>(contents);
+        storage.insert(CB02_, false);
+
+        Pair<List<ComplexStack>, MissingIngredients<ComplexStack, Integer>> inputs = CraftingHelpers.getIngredientRecipeInputs(
+                storage, IngredientComponentStubs.COMPLEX, createRecipeWithAlternatives(1, CA01_, CB01_), false,
+                new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX, true), new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX),
+                true, 3);
+        assertThat(inputs.getLeft(), equalTo(Lists.newArrayList(CB02_)));
+        assertThat(inputs.getRight(), equalTo(new MissingIngredients<>(Lists.newArrayList(createMissingElement(CB03_, 1, CA03_, 3)))));
+        assertThat(contents.getQuantity(CB01_), equalTo(0L));
+    }
+
+    @Test
+    public void testGetIngredientRecipeInputsAlternativesSecondPartialKeptSimulated() {
+        IngredientCollectionPrototypeMap<ComplexStack, Integer> contents = new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX);
+        IIngredientComponentStorage<ComplexStack, Integer> storage = new IngredientComponentStorageCollectionWrapper<>(contents);
+        storage.insert(CB02_, false);
+
+        // The missing part is reserved as well, until it is crafted
+        IngredientCollectionPrototypeMap<ComplexStack, Integer> simulatedExtractionMemory = new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX, true);
+        Pair<List<ComplexStack>, MissingIngredients<ComplexStack, Integer>> inputs = CraftingHelpers.getIngredientRecipeInputs(
+                storage, IngredientComponentStubs.COMPLEX, createRecipeWithAlternatives(1, CA01_, CB01_), true,
+                simulatedExtractionMemory, new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX),
+                true, 3);
+        assertThat(inputs.getLeft(), equalTo(Lists.newArrayList(CB02_)));
+        assertThat(inputs.getRight(), equalTo(new MissingIngredients<>(Lists.newArrayList(createMissingElement(CB03_, 1, CA03_, 3)))));
+        assertThat(simulatedExtractionMemory.getQuantity(CA01_), equalTo(0L));
+        assertThat(simulatedExtractionMemory.getQuantity(CB01_), equalTo(3L));
+        assertThat(contents.getQuantity(CB01_), equalTo(2L));
+    }
+
+    @Test
+    public void testGetIngredientRecipeInputsAlternativesBothPartialFirstKept() {
+        IngredientCollectionPrototypeMap<ComplexStack, Integer> contents = new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX);
+        IIngredientComponentStorage<ComplexStack, Integer> storage = new IngredientComponentStorageCollectionWrapper<>(contents);
+        storage.insert(CA01_, false);
+        storage.insert(CB02_, false);
+
+        Pair<List<ComplexStack>, MissingIngredients<ComplexStack, Integer>> inputs = CraftingHelpers.getIngredientRecipeInputs(
+                storage, IngredientComponentStubs.COMPLEX, createRecipeWithAlternatives(1, CA01_, CB01_), false,
+                new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX, true), new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX),
+                true, 3);
+        assertThat(inputs.getLeft(), equalTo(Lists.newArrayList(CA01_)));
+        assertThat(inputs.getRight(), equalTo(new MissingIngredients<>(Lists.newArrayList(createMissingElement(CA03_, 2, CB03_, 3)))));
+        assertThat(contents.getQuantity(CA01_), equalTo(0L));
+        assertThat(contents.getQuantity(CB01_), equalTo(2L));
     }
 
     @Test
@@ -1949,6 +2039,78 @@ public class TestCraftingHelpers {
         )));
 
         assertThat(craftingJobDependencyGraph.getCraftingJobs().size(), equalTo(0));
+    }
+
+    @Test
+    public void testCalculateCraftingJobsAlternativePartiallyAvailableNotFirst() throws UnknownCraftingRecipeException, RecursiveCraftingRecipeException {
+        Map<IngredientComponent<?, ?>, List<IPrototypedIngredientAlternatives<?, ?>>> mapDependency = Maps.newIdentityHashMap();
+        mapDependency.put(IngredientComponentStubs.COMPLEX, Lists.newArrayList(
+                new PrototypedIngredientAlternativesList<>(Lists.newArrayList(new PrototypedIngredient<>(IngredientComponentStubs.COMPLEX, CD01_, ComplexStack.Match.EXACT)))
+        ));
+        Map<IngredientComponent<?, ?>, List<?>> mapDependencyOutput = Maps.newIdentityHashMap();
+        mapDependencyOutput.put(IngredientComponentStubs.COMPLEX, Lists.newArrayList(CB02_));
+        IRecipeDefinition recipeDependency = new RecipeDefinition(mapDependency, new MixedIngredients(mapDependencyOutput));
+        IRecipeDefinition recipe = createRecipeWithAlternatives(2, CA01_, CB01_);
+        RecipeIndexDefault recipeIndex = new RecipeIndexDefault();
+        recipeIndex.addRecipe(recipe);
+        recipeIndex.addRecipe(recipeDependency);
+
+        // Two slots need 2 of A or B, while only the second alternative is partially available and craftable
+        IngredientComponentStorageCollectionWrapper<ComplexStack, Integer> storage = new IngredientComponentStorageCollectionWrapper<>(new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX));
+        storage.insert(CB01_, false);
+        storage.insert(CD01_, false);
+        storage.insert(CD01_, false);
+        storageGetter = (c) -> storage;
+
+        CraftingJob j1 = CraftingHelpers.calculateCraftingJobs(recipeIndex, 0, storageGetter,
+                IngredientComponentStubs.COMPLEX, CC02_, ComplexStack.Match.EXACT, true,
+                simulatedExtractionMemory, extractionMemoryReusable, identifierGenerator, craftingJobDependencyGraph, parentDependencies, false);
+
+        assertThat(j1.getAmount(), equalTo(2));
+        assertThat(j1.getIngredientsStorage().getInstances(IngredientComponentStubs.COMPLEX), equalTo(Lists.newArrayList(CB01_)));
+        assertThat(craftingJobDependencyGraph.getDependencies(j1).size(), equalTo(1));
+        CraftingJob j0 = Iterables.getFirst(craftingJobDependencyGraph.getDependencies(j1), null);
+        assertThat(j0.getRecipe(), equalTo(recipeDependency));
+        assertThat(j0.getAmount(), equalTo(2));
+    }
+
+    private static IRecipeDefinition createRecipe(ComplexStack output, ComplexStack... inputs) {
+        Map<IngredientComponent<?, ?>, List<IPrototypedIngredientAlternatives<?, ?>>> mapInputs = Maps.newIdentityHashMap();
+        mapInputs.put(IngredientComponentStubs.COMPLEX, Arrays.stream(inputs).<IPrototypedIngredientAlternatives<?, ?>>map(input -> new PrototypedIngredientAlternativesList<>(
+                Lists.newArrayList(new PrototypedIngredient<>(IngredientComponentStubs.COMPLEX, input, ComplexStack.Match.EXACT)))).collect(Collectors.toList()));
+        Map<IngredientComponent<?, ?>, List<?>> mapOutputs = Maps.newIdentityHashMap();
+        mapOutputs.put(IngredientComponentStubs.COMPLEX, Lists.newArrayList(output));
+        return new RecipeDefinition(mapInputs, new MixedIngredients(mapOutputs));
+    }
+
+    @Test
+    public void testCalculateCraftingJobsAlternativePartiallyAvailableNotFirstReserved() throws UnknownCraftingRecipeException, RecursiveCraftingRecipeException {
+        IRecipeDefinition recipeDependency = createRecipe(CB01_, CD01_);
+        IRecipeDefinition recipeSibling = createRecipe(CE01_, CB01_);
+        IRecipeDefinition recipeParent = createRecipe(new ComplexStack(ComplexStack.Group.D, 1, 1, null), CC02_, CE01_);
+        RecipeIndexDefault recipeIndex = new RecipeIndexDefault();
+        recipeIndex.addRecipe(createRecipeWithAlternatives(2, CA01_, CB01_));
+        recipeIndex.addRecipe(recipeDependency);
+        recipeIndex.addRecipe(recipeSibling);
+        recipeIndex.addRecipe(recipeParent);
+
+        // The available B is used by the first dependency of the parent, so the second one must craft its B
+        IngredientComponentStorageCollectionWrapper<ComplexStack, Integer> storage = new IngredientComponentStorageCollectionWrapper<>(new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX));
+        storage.insert(CB01_, false);
+        storage.insert(new ComplexStack(ComplexStack.Group.D, 0, 4, null), false);
+        storageGetter = (c) -> storage;
+
+        CraftingJob jParent = CraftingHelpers.calculateCraftingJobs(recipeIndex, 0, storageGetter,
+                IngredientComponentStubs.COMPLEX, new ComplexStack(ComplexStack.Group.D, 1, 1, null), ComplexStack.Match.EXACT, true,
+                simulatedExtractionMemory, extractionMemoryReusable, identifierGenerator, craftingJobDependencyGraph, parentDependencies, false);
+
+        assertThat(jParent.getRecipe(), equalTo(recipeParent));
+        CraftingJob jSibling = craftingJobDependencyGraph.getDependencies(jParent).stream()
+                .filter(job -> job.getRecipe().equals(recipeSibling)).findFirst().orElseThrow();
+        assertThat(craftingJobDependencyGraph.getDependencies(jSibling).size(), equalTo(1));
+        CraftingJob jSiblingDependency = Iterables.getFirst(craftingJobDependencyGraph.getDependencies(jSibling), null);
+        assertThat(jSiblingDependency.getRecipe(), equalTo(recipeDependency));
+        assertThat(jSiblingDependency.getAmount(), equalTo(1));
     }
 
     @Test
