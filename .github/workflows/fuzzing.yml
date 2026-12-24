@@ -94,10 +94,10 @@ jobs:
               '',
               '### How to reproduce',
               '',
-              'Failures can depend on timing, so this runs the same seed multiple times:',
+              'The result of a seed can differ between game starts, so this starts the game up to 10 times until the seed fails:',
               '',
               '```bash',
-              'FUZZING_SEED=<seed> FUZZING_ITERATIONS=100 ./gradlew runGameTestServer --rerun',
+              'for i in $(seq 10); do FUZZING_SEED=<seed> FUZZING_ITERATIONS=1 ./gradlew runGameTestServer --rerun || break; done',
               '```',
             ].join('\n');
 
