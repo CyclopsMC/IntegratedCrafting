@@ -92,7 +92,8 @@ public class IngredientMatcherComplex implements IIngredientMatcher<ComplexStack
 
     @Override
     public ComplexStack withQuantity(ComplexStack instance, long quantity) throws ArithmeticException {
-        if (quantity == 0) {
+        // Like item stacks, instances can not have a negative quantity
+        if (quantity <= 0) {
             return getEmptyInstance();
         }
         if (instance == null) {
