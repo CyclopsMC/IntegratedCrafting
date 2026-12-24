@@ -164,7 +164,7 @@ public class GameTestsFuzzing {
             helper.assertTrue(planned.getOrDefault(request.getItem(), 0) >= request.getCount(), description + "Planned contents for " + request + ": " + planned);
             planned.forEach((item, amount) -> addContents(expected, item, amount));
             CraftingHelpers.scheduleCraftingJobs(CraftingHelpers.getCraftingNetworkChecked(network),
-                    CraftingHelpers.getNetworkStorageGetter(network, IPositionedAddonsNetwork.DEFAULT_CHANNEL, false), graph, true, null);
+                    CraftingHelpers.getNetworkStorageGetter(network, IPositionedAddonsNetwork.DEFAULT_CHANNEL, false), graph, true, null, false);
         } catch (UnknownCraftingRecipeException e) {
             helper.fail(description + "Crafting jobs for " + request + " could not be scheduled: " + e.getClass().getSimpleName() + " for " + describeMissing(e));
         } catch (RecursiveCraftingRecipeException | UnavailableCraftingInterfacesException e) {

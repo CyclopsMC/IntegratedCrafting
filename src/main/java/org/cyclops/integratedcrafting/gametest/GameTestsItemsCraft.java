@@ -1098,34 +1098,34 @@ public class GameTestsItemsCraft {
         GameTestHelpersIntegratedCrafting.INetworkPositions<PartTypeInterfaceCrafting.State> positions = createBasicNetwork(helper, POS);
 
         ChestBlockEntity chestIn = helper.getBlockEntity(POS.east(), ChestBlockEntity.class);
-        chestIn.setItem(0, new ItemStack(Items.ORANGE_DYE));
+        chestIn.setItem(0, new ItemStack(Items.DYE.orange()));
         chestIn.setItem(1, new ItemStack(Items.STRING, 4));
 
         // Blue wool comes first, but it can only be crafted via the lapis <-> lapis block cycle
         PartTypeInterfaceCrafting.State interfaceState = positions.interfaceStates().get(0);
         interfaceState.getInventoryVariables().setItem(0, createVariableForRecipeWithAlternatives(helper, Lists.newArrayList(
-                Lists.newArrayList(new ItemStack(Items.ORANGE_DYE)),
-                Lists.newArrayList(new ItemStack(Items.BLUE_WOOL), new ItemStack(Items.WHITE_WOOL))
-        ), new ItemStack(Items.ORANGE_WOOL)));
+                Lists.newArrayList(new ItemStack(Items.DYE.orange())),
+                Lists.newArrayList(new ItemStack(Items.WOOL.blue()), new ItemStack(Items.WOOL.white()))
+        ), new ItemStack(Items.WOOL.orange())));
         interfaceState.getInventoryVariables().setItem(1, createVariableForRecipeWithAlternatives(helper, Lists.newArrayList(
-                Lists.newArrayList(new ItemStack(Items.BLUE_DYE)),
-                Lists.newArrayList(new ItemStack(Items.WHITE_WOOL))
-        ), new ItemStack(Items.BLUE_WOOL)));
+                Lists.newArrayList(new ItemStack(Items.DYE.blue())),
+                Lists.newArrayList(new ItemStack(Items.WOOL.white()))
+        ), new ItemStack(Items.WOOL.blue())));
         positions.interfaceRecipeAdders().get(0).accept(Triple.of(2, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "blue_dye")));
         positions.interfaceRecipeAdders().get(0).accept(Triple.of(3, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "lapis_lazuli")));
         positions.interfaceRecipeAdders().get(0).accept(Triple.of(4, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "lapis_block")));
         positions.interfaceRecipeAdders().get(0).accept(Triple.of(5, RecipeType.CRAFTING, Identifier.fromNamespaceAndPath("minecraft", "white_wool_from_string")));
 
-        enableRecipeInWriter(helper, positions.writer(), new ItemStack(Items.ORANGE_WOOL));
+        enableRecipeInWriter(helper, positions.writer(), new ItemStack(Items.WOOL.orange()));
 
         helper.succeedWhen(() -> {
             IPartStateWriter partStateWriter = (IPartStateWriter) PartHelpers.getPart(positions.writer()).getState();
             helper.assertTrue(partStateWriter.getErrors(CraftingAspects.Write.ITEMSTACK_CRAFT).isEmpty(), "Active aspect has errors");
 
-            helper.assertValueEqual(countItems(chestIn, Items.ORANGE_WOOL), 1, "Orange wool amount is incorrect");
-            helper.assertValueEqual(countItems(chestIn, Items.ORANGE_DYE), 0, "Orange dye amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.WOOL.orange()), 1, "Orange wool amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.DYE.orange()), 0, "Orange dye amount is incorrect");
             helper.assertValueEqual(countItems(chestIn, Items.STRING), 0, "String amount is incorrect");
-            helper.assertValueEqual(countItems(chestIn, Items.WHITE_WOOL), 0, "White wool amount is incorrect");
+            helper.assertValueEqual(countItems(chestIn, Items.WOOL.white()), 0, "White wool amount is incorrect");
         });
     }
 

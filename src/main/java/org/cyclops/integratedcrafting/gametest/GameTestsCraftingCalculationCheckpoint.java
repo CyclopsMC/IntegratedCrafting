@@ -27,18 +27,18 @@ public class GameTestsCraftingCalculationCheckpoint {
     @GameTest(template = TEMPLATE_EMPTY)
     public void testCheckpointRestoresSurplus(GameTestHelper helper) {
         IngredientCollectionPrototypeMap<ItemStack, Integer> memory = new IngredientCollectionPrototypeMap<>(IngredientComponents.ITEMSTACK, true);
-        memory.setQuantity(new ItemStack(Items.WHITE_WOOL), -5);
+        memory.setQuantity(new ItemStack(Items.WOOL.white()), -5);
         memory.setQuantity(new ItemStack(Items.STRING), 4);
         Map<IngredientComponent<?, ?>, IngredientCollectionPrototypeMap<?, ?>> memories = Maps.newIdentityHashMap();
         memories.put(IngredientComponents.ITEMSTACK, memory);
 
         CraftingCalculationCheckpoint checkpoint = new CraftingCalculationCheckpoint(memories, Maps.newIdentityHashMap(), new CraftingJobDependencyGraph());
-        memory.add(new ItemStack(Items.WHITE_WOOL, 3));
+        memory.add(new ItemStack(Items.WOOL.white(), 3));
         memory.add(new ItemStack(Items.STRING, 4));
         checkpoint.restoreExtractionMemories();
 
         IngredientCollectionPrototypeMap<ItemStack, Integer> restored = (IngredientCollectionPrototypeMap<ItemStack, Integer>) memories.get(IngredientComponents.ITEMSTACK);
-        helper.assertValueEqual(restored.getQuantity(new ItemStack(Items.WHITE_WOOL)), -5L, "White wool surplus was not restored");
+        helper.assertValueEqual(restored.getQuantity(new ItemStack(Items.WOOL.white())), -5L, "White wool surplus was not restored");
         helper.assertValueEqual(restored.getQuantity(new ItemStack(Items.STRING)), 4L, "String reservation was not restored");
         helper.succeed();
     }
