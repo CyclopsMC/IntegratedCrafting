@@ -305,7 +305,11 @@ The thresholds must exceed the differences between two runs of the same commit o
 These can be measured by running the `Performance` workflow manually (`workflow_dispatch`) without a `base` input,
 which compares a commit against itself.
 Run this several times (manual runs do not cancel each other), and set each threshold above the largest differences of its metric.
-The initial thresholds are those of Integrated Dynamics, and have not been calibrated for these benchmarks yet.
+The thresholds are those of Integrated Dynamics.
+Four manual runs, two with 2 runs of base and head and two with 3, listed no changes.
+Comparing every 2 of their runs against 2 others also listed no changes (0 of 96 comparisons),
+while comparing single runs did in 50% to 80% of the comparisons, mostly in `craft_recipe_index` and the idle benchmarks.
+Comparisons still use 3 runs each, as building both commits takes most of the job, so a third run costs only a few seconds.
 The `base` input can also be set to another commit, branch or tag, to compare against it without a pull request.
 
 ## Integration with CI/CD
