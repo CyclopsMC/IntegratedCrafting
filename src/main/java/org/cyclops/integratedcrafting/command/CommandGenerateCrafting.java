@@ -544,7 +544,7 @@ public class CommandGenerateCrafting implements Command<CommandSourceStack> {
             PartPos writerPos = addPartBelow(level, cell, PartTypes.CRAFTING_WRITER);
             GameTestHelpersIntegratedDynamics.placeVariableInWriter(null, level, writerPos, CraftingAspects.Write.ITEMSTACK_CRAFT,
                     GameTestHelpersIntegratedDynamics.createVariableForValue(level, ValueTypes.OBJECT_ITEMSTACK,
-                            ValueObjectTypeItemStack.ValueItemStack.of(new ItemStack(item))));
+                            ValueObjectTypeItemStack.ValueItemStack.of(new ItemStack(item))), null);
             if (ignoreStorage) {
                 GameTestHelpersIntegratedCrafting.setWriterAspectProperty(writerPos, CraftingAspects.Write.ITEMSTACK_CRAFT,
                         CraftingAspectWriteBuilders.PROP_IGNORE_STORAGE, ValueTypeBoolean.ValueBoolean.of(true));

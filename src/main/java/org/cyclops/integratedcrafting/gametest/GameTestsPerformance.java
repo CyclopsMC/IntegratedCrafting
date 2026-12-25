@@ -1,26 +1,24 @@
 package org.cyclops.integratedcrafting.gametest;
 
-import com.google.common.math.Stats;
+import com.google.common.collect.Lists;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.TimeUtil;
+import net.minecraft.world.entity.item.ItemEntity;
 import org.apache.logging.log4j.Level;
-import org.cyclops.cyclopscore.datastructure.Wrapper;
 import org.cyclops.cyclopscore.gametest.GameTest;
+import org.cyclops.cyclopscore.gametest.TickBenchmark;
 import org.cyclops.integratedcrafting.IntegratedCrafting;
 import org.cyclops.integratedcrafting.Reference;
 import org.cyclops.integratedcrafting.command.CommandGenerateCrafting;
-import org.cyclops.integrateddynamics.core.network.diagnostics.NetworkDiagnostics;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
-import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /**
  * Game tests for performance benchmarking of crafting operations.
@@ -34,17 +32,31 @@ import java.util.function.Consumer;
  */
 public class GameTestsPerformance {
 
-    public static final int EXECUTION_SECONDS = 30;
+
+    /**
+     * The number of unmeasured ticks after generating a network, to let it settle and to warm up the JIT.
+     */
     public static final int WARMUP_TICKS = 200;
-    public static final int TIMEOUT_TICKS = (EXECUTION_SECONDS + 20) * 20;
+    /**
+     * The number of measured rounds, of which the median is reported.
+     */
+    public static final int ROUNDS = 5;
+    /**
+     * The number of ticks of each measured round.
+     * Crafting consumes ingredients, so all rounds together do not last longer than the original 30 seconds.
+     */
+    public static final int ROUND_TICKS = 120;
+    public static final int TIMEOUT_TICKS = WARMUP_TICKS + ROUNDS * ROUND_TICKS + 200;
     public static final int SIZE = 9; // Max 9, as the grid would otherwise leak out of the template.
     public static final String TEMPLATE_EMPTY = Reference.MOD_ID + ":empty10";
     public static final BlockPos START_POS = BlockPos.ZERO;
 
     /**
-     * The number of cells that are added or removed after warming up, for the churn benchmarks.
+     * The number of cells that are added or removed in each round of the churn benchmarks, one per tick.
      */
     public static final int CHURN_CELLS = 50;
+    // Churn benchmarks start with an unmeasured round
+    public static final int CHURN_TIMEOUT_TICKS = (ROUNDS + 1) * (WARMUP_TICKS + CHURN_CELLS) + 200;
 
     private static final String RESULTS_FILE = "logs/benchmark_results.txt";
 
@@ -53,7 +65,7 @@ public class GameTestsPerformance {
      *
      * @return true if PERFORMANCE_BENCHMARK_ENABLED environment variable is set to "true"
      */
-    private static boolean isBenchmarkingEnabled() {
+    public static boolean isBenchmarkingEnabled() {
         // Check environment variable first
         String envVar = System.getenv("PERFORMANCE_BENCHMARK_ENABLED");
         if (envVar != null && "true".equalsIgnoreCase(envVar)) {
@@ -79,19 +91,19 @@ public class GameTestsPerformance {
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_interfaces_crafting_idle")
     public void testPerformanceCraftingInterfacesIdle(GameTestHelper helper) {
-        testPerformance(helper, "interfaces_crafting_idle", (measureServerTickTimeNow) ->
+        benchmarkSteadyState(helper, "interfaces_crafting_idle", () ->
                 CommandGenerateCrafting.CraftingGenerationHelper.generateInterfacesIdle(helper.getLevel(), helper.absolutePos(START_POS), SIZE));
     }
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_interfaces_crafting_idle_recipes")
     public void testPerformanceCraftingInterfacesIdleRecipes(GameTestHelper helper) {
-        testPerformance(helper, "interfaces_crafting_idle_recipes", (measureServerTickTimeNow) ->
+        benchmarkSteadyState(helper, "interfaces_crafting_idle_recipes", () ->
                 CommandGenerateCrafting.CraftingGenerationHelper.generateInterfacesIdleRecipes(helper.getLevel(), helper.absolutePos(START_POS), SIZE));
     }
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_craft_satisfied_idle")
     public void testPerformanceCraftSatisfiedIdle(GameTestHelper helper) {
-        testPerformance(helper, "craft_satisfied_idle", (measureServerTickTimeNow) ->
+        benchmarkSteadyState(helper, "craft_satisfied_idle", () ->
                 CommandGenerateCrafting.CraftingGenerationHelper.generateCraftSatisfiedIdle(helper.getLevel(), helper.absolutePos(START_POS), SIZE));
     }
 
@@ -101,13 +113,13 @@ public class GameTestsPerformance {
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_craft_simple")
     public void testPerformanceCraftSimple(GameTestHelper helper) {
-        testPerformance(helper, "craft_simple", (measureServerTickTimeNow) ->
+        benchmarkSteadyState(helper, "craft_simple", () ->
                 CommandGenerateCrafting.CraftingGenerationHelper.generateCraftSimple(helper.getLevel(), helper.absolutePos(START_POS), SIZE));
     }
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_craft_nested")
     public void testPerformanceCraftNested(GameTestHelper helper) {
-        testPerformance(helper, "craft_nested", (measureServerTickTimeNow) ->
+        benchmarkSteadyState(helper, "craft_nested", () ->
                 CommandGenerateCrafting.CraftingGenerationHelper.generateCraftNested(helper.getLevel(), helper.absolutePos(START_POS), SIZE));
     }
 
@@ -117,7 +129,7 @@ public class GameTestsPerformance {
 
     @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_craft_recipe_index")
     public void testPerformanceCraftRecipeIndex(GameTestHelper helper) {
-        testPerformance(helper, "craft_recipe_index", (measureServerTickTimeNow) ->
+        benchmarkSteadyState(helper, "craft_recipe_index", () ->
                 CommandGenerateCrafting.CraftingGenerationHelper.generateCraftRecipeIndex(helper.getLevel(), helper.absolutePos(START_POS), SIZE));
     }
 
@@ -125,88 +137,100 @@ public class GameTestsPerformance {
      * Topology churn: the cost of registering and unregistering crafting interfaces in the crafting network.
      */
 
-    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_interfaces_crafting_append")
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = CHURN_TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_interfaces_crafting_append")
     public void testPerformanceCraftingInterfacesAppend(GameTestHelper helper) {
-        testPerformance(helper, "interfaces_crafting_append", (measureServerTickTimeNow) -> {
-            CommandGenerateCrafting.CraftingGenerationHelper.generateEmptyGrid(helper.getLevel(), helper.absolutePos(START_POS), SIZE);
-            addInterfacesPostWarmup(helper, CHURN_CELLS, WARMUP_TICKS);
-            // Measure server tick time right after the interfaces have been added
-            helper.runAfterDelay(WARMUP_TICKS + CHURN_CELLS, measureServerTickTimeNow);
-        });
+        List<BlockPos> cells = CommandGenerateCrafting.CraftingGenerationHelper.getCells(helper.absolutePos(START_POS), SIZE);
+        benchmarkChurn(helper, "interfaces_crafting_append",
+                () -> CommandGenerateCrafting.CraftingGenerationHelper.generateEmptyGrid(helper.getLevel(), helper.absolutePos(START_POS), SIZE),
+                index -> CommandGenerateCrafting.CraftingGenerationHelper.addCraftingInterfaceCell(helper.getLevel(), cells.get(index), index));
     }
 
-    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_interfaces_crafting_remove")
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = CHURN_TIMEOUT_TICKS, environment = Reference.MOD_ID + ":performance_interfaces_crafting_remove")
     public void testPerformanceCraftingInterfacesRemove(GameTestHelper helper) {
-        testPerformance(helper, "interfaces_crafting_remove", (measureServerTickTimeNow) -> {
-            CommandGenerateCrafting.CraftingGenerationHelper.generateInterfacesIdle(helper.getLevel(), helper.absolutePos(START_POS), SIZE);
-            removeInterfacesPostWarmup(helper, CHURN_CELLS, WARMUP_TICKS);
-            // Measure server tick time right after the interfaces have been removed
-            helper.runAfterDelay(WARMUP_TICKS + CHURN_CELLS, measureServerTickTimeNow);
-        });
+        List<BlockPos> cells = CommandGenerateCrafting.CraftingGenerationHelper.getCells(helper.absolutePos(START_POS), SIZE);
+        benchmarkChurn(helper, "interfaces_crafting_remove",
+                () -> CommandGenerateCrafting.CraftingGenerationHelper.generateInterfacesIdle(helper.getLevel(), helper.absolutePos(START_POS), SIZE),
+                index -> CommandGenerateCrafting.CraftingGenerationHelper.removeCell(helper.getLevel(), cells.get(index)));
     }
 
     /**
-     * Construct the given network, let it warm up, and measure its performance for {@link #EXECUTION_SECONDS}.
+     * Measure a network that does not change, over several rounds after a warmup.
      * @param helper The game test helper.
-     * @param networkName The name of the network preset, used as benchmark identifier.
-     * @param networkConstructor Constructs the network.
-     *                           It is passed a runnable that captures the server tick time at the moment it is called,
-     *                           which is useful for presets that only cause load during a part of the measurement.
+     * @param preset The benchmark preset.
+     * @param setup Generates the network.
      */
-    public static void testPerformance(GameTestHelper helper, String networkName, Consumer<Runnable> networkConstructor) {
+    public static void benchmarkSteadyState(GameTestHelper helper, String preset, Runnable setup) {
         if (!isBenchmarkingEnabled()) {
             IntegratedCrafting.clog(Level.INFO, "Performance benchmarking disabled (PERFORMANCE_BENCHMARK_ENABLED not set)");
             helper.succeed();
             return;
         }
 
-        ensureResultsDirectory();
+        setup.run();
+        assertPartsActivatedAfterWarmup(helper, preset);
+        List<TickBenchmark.Phase> phases = Lists.newArrayList(TickBenchmark.Phase.unmeasured(WARMUP_TICKS));
+        for (int round = 0; round < ROUNDS; round++) {
+            phases.add(TickBenchmark.Phase.measured(ROUND_TICKS));
+        }
+        succeedWhenDone(helper, TickBenchmark.start(phases), preset, () -> clearGrid(helper));
+    }
 
-        // Calculate average server-wide tick time
-        Wrapper<Double> avgServerTickTime = new Wrapper<>(0D);
-        Runnable measureServerTickTimeNow = () -> avgServerTickTime.set(Stats.meanOf(helper.getLevel().getServer().getTickTimesNanos()) / TimeUtil.NANOSECONDS_PER_MILLISECOND);
-        networkConstructor.accept(measureServerTickTimeNow);
+    /**
+     * Measure the ticks in which a network is modified, by adding or removing a cell in each tick.
+     * Each round starts from a newly generated network, of which the first round is not measured.
+     * @param helper The game test helper.
+     * @param preset The benchmark preset.
+     * @param setup Generates the network.
+     * @param modification Modifies the network, taking the index of the modification within the round.
+     */
+    public static void benchmarkChurn(GameTestHelper helper, String preset, Runnable setup, IntConsumer modification) {
+        if (!isBenchmarkingEnabled()) {
+            IntegratedCrafting.clog(Level.INFO, "Performance benchmarking disabled (PERFORMANCE_BENCHMARK_ENABLED not set)");
+            helper.succeed();
+            return;
+        }
 
-        // Measure the network performance
-        String measurementId = networkName + "_" + System.currentTimeMillis();
-        Wrapper<UUID> measurementUUID = new Wrapper<>();
-        helper.runAfterDelay(WARMUP_TICKS, () -> {
-            // Wait a few seconds to warm up the code before starting measurement
-            measurementUUID.set(NetworkDiagnostics.getInstance().startMeasurementWithoutPlayer(measurementId, EXECUTION_SECONDS));
-        });
+        assertPartsActivatedAfterWarmup(helper, preset);
+        List<TickBenchmark.Phase> phases = Lists.newArrayList();
+        for (int round = 0; round <= ROUNDS; round++) {
+            phases.add(new TickBenchmark.Phase(WARMUP_TICKS, false, setup, tick -> {}, () -> {}));
+            phases.add(new TickBenchmark.Phase(CHURN_CELLS, round > 0, () -> {}, modification, () -> clearGrid(helper)));
+        }
+        succeedWhenDone(helper, TickBenchmark.start(phases), preset, () -> {});
+    }
 
-        // Assert that all generated parts actually activated, right after the warmup.
-        // A part that silently failed to activate would still cost tick time,
-        // which would turn this benchmark into an expensive no-op.
+    /**
+     * Assert that all generated parts actually activated, right after the warmup.
+     * A part that silently failed to activate would still cost tick time,
+     * which would turn this benchmark into an expensive no-op.
+     */
+    private static void assertPartsActivatedAfterWarmup(GameTestHelper helper, String preset) {
         helper.runAfterDelay(WARMUP_TICKS, () -> {
             List<String> problems = CommandGenerateCrafting.CraftingGenerationHelper
                     .getPartProblems(helper.getLevel(), helper.absolutePos(START_POS), SIZE);
             if (!problems.isEmpty()) {
-                throw new GameTestAssertException(Component.literal("Preset " + networkName + " generated " + problems.size()
+                throw new GameTestAssertException(Component.literal("Preset " + preset + " generated " + problems.size()
                         + " broken parts, first: " + problems.get(0)), (int) helper.getTick());
             }
         });
+    }
 
-        // Wait for measurement to complete, then retrieve results
+    private static void succeedWhenDone(GameTestHelper helper, TickBenchmark benchmark, String preset, Runnable cleanup) {
         helper.succeedWhen(() -> {
-            if (measurementUUID.get() == null || !NetworkDiagnostics.getInstance().isMeasurementComplete(measurementUUID.get())) {
-                throw new GameTestAssertException(Component.literal("Measurement did not complete in time: " + measurementId), (int) helper.getTick());
+            if (!benchmark.isDone()) {
+                throw new GameTestAssertException(Component.literal("Benchmark did not complete in time: " + preset), (int) helper.getTick());
             }
 
-            double avgTickTime = NetworkDiagnostics.getInstance().getMeasurementAverageTickTime(measurementUUID.get());
-            NetworkDiagnostics.getInstance().clearMeasurement(measurementUUID.get());
-
-            // Calculate average server-wide tick time
-            if (avgServerTickTime.get() == 0D) {
-                measureServerTickTimeNow.run();
-            }
-
-            List<String> results = new ArrayList<>();
-            results.add(String.format("preset=%s size=%d avgNetworkTickTime=%.2f avgServerTickTime=%.2f", networkName, SIZE, avgTickTime, avgServerTickTime.get()));
-            writeResults(results, true);
-
-            CommandGenerateCrafting.CraftingGenerationHelper.clearGrid(helper.getLevel(), helper.absolutePos(START_POS), SIZE);
+            ensureResultsDirectory();
+            writeResults(List.of(benchmark.formatResults(preset, SIZE)), true);
+            cleanup.run();
         });
+    }
+
+    private static void clearGrid(GameTestHelper helper) {
+        CommandGenerateCrafting.CraftingGenerationHelper.clearGrid(helper.getLevel(), helper.absolutePos(START_POS), SIZE);
+        // Removed containers spill their contents, which would otherwise keep ticking in later rounds and tests
+        helper.killAllEntitiesOfClass(ItemEntity.class);
     }
 
     private static void ensureResultsDirectory() {
@@ -227,31 +251,6 @@ public class GameTestsPerformance {
             Files.write(Paths.get(RESULTS_FILE), content.getBytes());
         } catch (IOException e) {
             throw new RuntimeException(e);
-        }
-    }
-
-    /**
-     * Add one crafting table with a crafting interface per tick, starting at the given delay.
-     */
-    private static void addInterfacesPostWarmup(GameTestHelper helper, int count, int delayOffset) {
-        List<BlockPos> cells = CommandGenerateCrafting.CraftingGenerationHelper.getCells(helper.absolutePos(START_POS), SIZE);
-        for (int i = 0; i < Math.min(count, cells.size()); i++) {
-            final BlockPos cell = cells.get(i);
-            final int index = i;
-            helper.runAfterDelay(delayOffset + i, () -> CommandGenerateCrafting.CraftingGenerationHelper
-                    .addCraftingInterfaceCell(helper.getLevel(), cell, index));
-        }
-    }
-
-    /**
-     * Remove one crafting table with its crafting interface per tick, starting at the given delay.
-     */
-    private static void removeInterfacesPostWarmup(GameTestHelper helper, int count, int delayOffset) {
-        List<BlockPos> cells = CommandGenerateCrafting.CraftingGenerationHelper.getCells(helper.absolutePos(START_POS), SIZE);
-        for (int i = 0; i < Math.min(count, cells.size()); i++) {
-            final BlockPos cell = cells.get(i);
-            helper.runAfterDelay(delayOffset + i, () -> CommandGenerateCrafting.CraftingGenerationHelper
-                    .removeCell(helper.getLevel(), cell));
         }
     }
 }

@@ -124,24 +124,25 @@ The part counts stay identical to the other presets, which keeps them comparable
 
 | Preset | Description |
 | --- | --- |
-| `interfaces_crafting_append` | Starts from a cable-only grid, and adds one crafting table with a crafting interface per tick after warming up, growing from 1 to 50 interfaces. Measures the cost of registering crafting interfaces and their recipes in the crafting network |
-| `interfaces_crafting_remove` | Starts from a fully populated grid of 160 crafting interfaces, and removes one per tick after warming up, shrinking to 110. Measures the cost of unregistering crafting interfaces and splitting networks |
+| `interfaces_crafting_append` | Each round starts from a cable-only grid, and adds one crafting table with a crafting interface per tick, growing from 1 to 50 interfaces. Measures the cost of registering crafting interfaces and their recipes in the crafting network |
+| `interfaces_crafting_remove` | Each round starts from a fully populated grid of 160 crafting interfaces, and removes one per tick, shrinking to 110. Measures the cost of unregistering crafting interfaces and splitting networks |
 
-For both churn presets the server tick time is captured immediately after the churn finishes, so it
-deliberately includes the block updates and network re-initialisations that the churn causes.
+For both churn presets only the ticks in which the churn happens are measured, so they
+deliberately include the block updates and network re-initialisations that the churn causes.
 This is why `interfaces_crafting_remove` reports a much higher server tick time than every other preset.
 
 ## Performance Metrics
 
-The benchmarking system measures two key metrics:
+The benchmarks measure the following metrics per server tick, with `TickBenchmark` of CyclopsCore:
 
-- **Average Network Tick Time (ms)**: The average time the Integrated Dynamics network subsystem takes
-  to process one game tick. This is the sum of the time spent in the network's parts
+- **NETWORK LOAD** (`avgPostTickTime`, ms): The time of the post-tick event at the end of each server tick,
+  in which Integrated Dynamics ticks all networks. This is the sum of the time spent in the network's parts
   (which for these benchmarks are crafting interfaces, crafting writers and item interfaces)
   and the time spent in the ingredient observers of the item channel.
-- **Average Server Tick Time (ms)**: The average time the entire Minecraft server takes per game tick.
-  This measures the overall server performance impact, including both the network and all other
-  server operations.
+- **SERVER LOAD** (`avgServerTickTime`, ms): The time of the entire server tick, including the network ticking,
+  and the cells that the churn benchmarks add or remove.
+- **SERVER ALLOCATION** (`avgServerAllocation`, bytes): The memory that the server thread allocates during a server tick.
+  This does not depend on the speed of the machine, so it is the most stable metric across runs.
 - **Network Size**: The edge length of the generated grid.
 
 These metrics are tracked separately in the benchmark results to distinguish between network-specific
@@ -156,6 +157,25 @@ little per tick. The idle presets therefore legitimately report a network tick t
 presets are a weak signal for the benchmark action's relative 250% alert threshold: a small absolute
 regression can trip the threshold, and a small absolute regression can also hide below it.
 The active crafting presets are the ones to watch for real regressions.
+
+## Methodology
+
+The benchmarks are designed so that two runs of the same commit report nearly the same values:
+
+- **Rounds**: Each benchmark is measured in 5 rounds. The reported value is the median of the rounds,
+  and the results also contain the fastest and slowest round (`min...` and `max...`), which the pull request comparison uses.
+- **Warmup**: Benchmarks tick 200 times before measuring, so that the network settles and the JIT has compiled the code.
+  Churn benchmarks generate their grid anew in each round, and perform an unmeasured round first.
+- **Duration**: Benchmarks measure 120 ticks per round, and churn benchmarks one tick per added or removed cell.
+  Crafting consumes ingredients, so the rounds together last as long as the single measurement of 600 ticks that they replaced.
+- **Isolation**: The structures of finished game tests stay in the world, and their networks keep ticking.
+  Therefore, benchmark runs only register the performance tests (`IntegratedCrafting#getGameTestClasses`),
+  and not the tests of Cyclops Core (see `build.gradle`).
+  Each benchmark removes everything it created, including spilled items, which would otherwise tick in later rounds.
+- **No coverage**: The JaCoCo agent is not attached to benchmark runs, as its instrumentation slows down the measured code.
+
+Even so, separate runs of the same commit can differ more than the rounds within a run, for example when the JIT compiles some code differently.
+Results of different machines differ even more, so only compare results that were measured on the same machine in the same job.
 
 ## Game Test Execution
 
@@ -174,8 +194,8 @@ This command:
 
 When `PERFORMANCE_BENCHMARK_ENABLED` is not set, all of these game tests succeed immediately without
 generating or measuring anything, so that regular `./gradlew runGameTestServer` runs are not slowed down.
-On a development machine, the full game test suite takes about 18 seconds without benchmarking and
-about 65 seconds with benchmarking enabled.
+With benchmarking enabled, only the performance tests run (see Methodology),
+which takes about 40 seconds on a development machine, including the startup of Gradle.
 
 Every preset additionally asserts, right after the warmup, that none of the parts it generated is
 deactivated or has an aspect error, and that every filled recipe slot of every crafting interface is
@@ -186,24 +206,28 @@ benchmark preset into an expensive no-op.
 
 Results are written in the following format:
 ```
-preset=craft_simple size=9 avgNetworkTickTime=3.13 avgServerTickTime=2.58
-preset=craft_nested size=9 avgNetworkTickTime=5.18 avgServerTickTime=1.91
+preset=craft_simple size=9 avgPostTickTime=3.130000 minPostTickTime=3.020000 maxPostTickTime=3.310000 avgServerTickTime=3.580000 minServerTickTime=3.450000 maxServerTickTime=3.790000 avgServerAllocation=901195 minServerAllocation=901194 maxServerAllocation=901227
 ```
 
-Results are then converted to JSON format for the benchmark action.
-Each preset generates two metrics - one for network tick time and one for server tick time:
+Results are then converted to JSON format for the benchmark action by `.github/benchmark_results.py parse`.
+Each preset generates three metrics, for the network tick time, the server tick time and the allocation:
 ```json
 [
   {
     "name": "NETWORK LOAD: craft_simple_size_9",
     "unit": "tick time (ms)",
-    "value": 3.13
+    "value": 3.13,
+    "min": 3.02,
+    "max": 3.31
   },
   {
     "name": "SERVER LOAD: craft_simple_size_9",
     "unit": "tick time (ms)",
-    "value": 2.58
-  }
+    "value": 3.58,
+    "min": 3.45,
+    "max": 3.79
+  },
+  ...
 ]
 ```
 
@@ -250,11 +274,49 @@ To manually test crafting performance in a Minecraft world:
 Note that the generation is `O(size^3)`, and that every cell adds a part to the network,
 so sizes much larger than 9 will quickly become very heavy.
 
+## Pull Request Comparison
+
+On every pull request, the `Benchmark Comparison` job of `.github/workflows/performance.yml`
+checks out both the merge commit of the pull request and its first parent, the base branch commit it was merged onto,
+and runs the benchmarks of both on the same runner.
+Results of different runners can not be compared, as their speed differs too much.
+The benchmarks of base and head run alternately, three times each (`BENCHMARK_RUNS`),
+and the comparison uses the median of their runs.
+Their results are never stored.
+
+The `Performance Comparison` job then renders a comparison with `.github/benchmark_results.py compare`,
+which is shown in the summary of the workflow run.
+The `Performance Comment` workflow (`.github/workflows/performance-comment.yml`) posts it as a comment on the pull request,
+and updates that comment on later pushes.
+It is a separate workflow, as workflows of pull requests from forks can not comment.
+GitHub only runs `workflow_run` workflows from the default branch,
+so comments are only posted once that workflow exists on the default branch.
+
+A difference is only listed as slower or faster when it exceeds both a factor and an absolute difference of its metric (see `THRESHOLDS` in `.github/benchmark_results.py`),
+and when no round of any run of base overlaps with a round of any run of head.
+All other differences are noise, which is shown in the full table.
+The comparison warns when a pull request changes the benchmarks themselves, as base and head then measure different things.
+It then lists differences as higher or lower instead of slower or faster, since they do not show whether performance changed.
+The ticks are timed by `TickBenchmark` of CyclopsCore, so a change to it arrives with a new CyclopsCore version, which the comparison does not warn about.
+
+### Calibrating the thresholds
+
+The thresholds must exceed the differences between two runs of the same commit on the same runner.
+These can be measured by running the `Performance` workflow manually (`workflow_dispatch`) without a `base` input,
+which compares a commit against itself.
+Run this several times (manual runs do not cancel each other), and set each threshold above the largest differences of its metric.
+The thresholds are those of Integrated Dynamics.
+Four manual runs, two with 2 runs of base and head and two with 3, listed no changes.
+Comparing every 2 of their runs against 2 others also listed no changes (0 of 96 comparisons),
+while comparing single runs did in 50% to 80% of the comparisons, mostly in `craft_recipe_index` and the idle benchmarks.
+Comparisons still use 3 runs each, as building both commits takes most of the job, so a third run costs only a few seconds.
+The `base` input can also be set to another commit, branch or tag, to compare against it without a pull request.
+
 ## Integration with CI/CD
 
 The performance workflow runs on:
-- Every push to any `master*` or `feature*` branch
-- Every pull request
+- Every push to any `master*` or `feature*` branch, of which the results are stored
+- Every pull request, which is compared against its base branch (see above)
 
 Performance degradation is tracked across commits and branches, helping to identify performance
 regressions early in the development cycle.

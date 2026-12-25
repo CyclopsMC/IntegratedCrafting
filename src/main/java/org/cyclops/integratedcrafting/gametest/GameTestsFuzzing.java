@@ -53,7 +53,6 @@ import static org.cyclops.integrateddynamics.gametest.GameTestHelpersIntegratedD
  *
  * The number of tests is determined by the FUZZING_ITERATIONS environment variable, which is 0 by default.
  * All tests use the same seed if the FUZZING_SEED environment variable is set.
- * As the result of a seed can differ between game starts, reproducing a failure may require multiple runs with its seed.
  *
  * @author rubensworks
  */
