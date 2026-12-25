@@ -429,7 +429,8 @@ public class CraftingHelpers {
         // We store dependencies as a mapping from recipe to job,
         // so that only one job exist per unique recipe,
         // so that a job amount can be incremented once another equal recipe is found.
-        Map<IRecipeDefinition, CraftingJob> dependencies = Maps.newHashMapWithExpectedSize(missingIngredients.size());
+        // Their order must not depend on hash codes, as these can differ between game starts.
+        Map<IRecipeDefinition, CraftingJob> dependencies = Maps.newLinkedHashMapWithExpectedSize(missingIngredients.size());
         Map<IngredientComponent<?, ?>, IngredientCollectionPrototypeMap<?, ?>> dependenciesOutputSurplus = Maps.newIdentityHashMap();
         // We must be able to find crafting jobs for all dependencies
         for (IngredientComponent dependencyComponent : missingIngredients.keySet()) {
