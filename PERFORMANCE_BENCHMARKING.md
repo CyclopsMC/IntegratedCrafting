@@ -169,8 +169,8 @@ The benchmarks are designed so that two runs of the same commit report nearly th
 - **Duration**: Benchmarks measure 120 ticks per round, and churn benchmarks one tick per added or removed cell.
   Crafting consumes ingredients, so the rounds together last as long as the single measurement of 600 ticks that they replaced.
 - **Isolation**: The structures of finished game tests stay in the world, and their networks keep ticking.
-  Therefore, all performance tests use the `integratedcrafting_performance` template namespace,
-  and benchmark runs only enable that namespace (see `build.gradle`).
+  Therefore, benchmark runs only register the performance tests (`IntegratedCrafting#getGameTestClasses`),
+  and not the tests of Cyclops Core (see `build.gradle`).
   Each benchmark removes everything it created, including spilled items, which would otherwise tick in later rounds.
 - **No coverage**: The JaCoCo agent is not attached to benchmark runs, as its instrumentation slows down the measured code.
 

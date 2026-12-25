@@ -163,6 +163,12 @@ public class IntegratedCrafting extends ModBaseNeoForge<IntegratedCrafting> {
 
     @Override
     public Class<?>[] getGameTestClasses() {
+        // Benchmarks run without the other tests, as the structures of finished tests stay in the world and keep ticking
+        if (GameTestsPerformance.isBenchmarkingEnabled()) {
+            return new Class<?>[]{
+                    GameTestsPerformance.class,
+            };
+        }
         return new Class<?>[]{
                 GameTestsAdvancements.class,
                 GameTestsAttunedRecipes.class,
@@ -193,7 +199,10 @@ public class IntegratedCrafting extends ModBaseNeoForge<IntegratedCrafting> {
     @Override
     protected void registerGameTests(RegisterGameTestsEvent event) {
         super.registerGameTests(event);
-        GameTestsFuzzing.registerTests(event);
+        // Benchmarks run without these tests, as in getGameTestClasses
+        if (!GameTestsPerformance.isBenchmarkingEnabled()) {
+            GameTestsFuzzing.registerTests(event);
+        }
     }
 
     /**
