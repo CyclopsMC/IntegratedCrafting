@@ -1,8 +1,16 @@
 # Changelog for Minecraft 1.21.1
 All notable changes to this project will be documented in this file.
 
+<a name="1.21.1-1.8.6"></a>
+## [1.21.1-1.8.6](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.5...1.21.1-1.8.6) - 2026-12-26 07:48:10
+
+
+### Fixed
+* Fix surpluses of crafted ingredients not being reused (#282)
+* Fix crafting jobs losing dependencies when they are merged (#280)
+
 <a name="1.21.1-1.8.5"></a>
-## [1.21.1-1.8.5](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.4...1.21.1-1.8.5) - 2026-12-24 10:59:47
+## [1.21.1-1.8.5](https://github.com/CyclopsMC/IntegratedCrafting/compare/1.21.1-1.8.4...1.21.1-1.8.5) - 2026-12-24 10:59:47 +0100
 
 
 ### Fixed
