@@ -1,8 +1,17 @@
 # Changelog for Minecraft 26.1.2
 All notable changes to this project will be documented in this file.
 
+<a name="26.1.2-1.8.7"></a>
+## [26.1.2-1.8.7](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.6...26.1.2-1.8.7) - 2026-12-26 07:51:24
+
+
+### Fixed
+* Fix surpluses of crafted ingredients not being reused (#282)
+* Fix crafting jobs losing dependencies when they are merged (#280)
+* Make crafting job dependency order independent of hash codes (#288)
+
 <a name="26.1.2-1.8.6"></a>
-## [26.1.2-1.8.6](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.5...26.1.2-1.8.6) - 2026-12-24 11:06:59
+## [26.1.2-1.8.6](https://github.com/CyclopsMC/IntegratedCrafting/compare/26.1.2-1.8.5...26.1.2-1.8.6) - 2026-12-24 11:06:59 +0100
 
 
 ### Fixed
