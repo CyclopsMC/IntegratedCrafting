@@ -1248,7 +1248,7 @@ public class CraftingHelpers {
                                 missingAlternative = new MissingIngredients.PrototypedWithRequested<>(inputPrototype, quantityMissingRelative);
                                 inputInstance = matcher.withQuantity(inputPrototype.getPrototype(), prototypeQuantity - quantityMissingRelative);
                                 simulatedExtractionMemoryAlternative.setQuantity(inputPrototype.getPrototype(), quantityMissingTotal);
-                                // Only what could be extracted is reserved, as reserving the missing part would hide surpluses that are added later.
+                                // Reserve what could be extracted.
                                 addQuantity(simulatedExtractionMemoryBuffer, matcher, inputPrototype.getPrototype(), prototypeQuantity - quantityMissingRelative);
                             }
                         } else {
