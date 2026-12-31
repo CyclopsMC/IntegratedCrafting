@@ -79,6 +79,26 @@ public class GameTestsItemsCraftSharedIngredients {
                 List.of(new ItemStack(Items.OAK_SLAB, 2)), true, root -> {}, Blocks.CRAFTING_TABLE);
     }
 
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testSurplusOfDependencyForRootRootFirst(GameTestHelper helper) {
+        testCraftBarrelWithSurplus(helper, true);
+    }
+
+    @GameTest(template = TEMPLATE_EMPTY, timeoutTicks = TIMEOUT)
+    public void testSurplusOfDependencyForRootRootLast(GameTestHelper helper) {
+        testCraftBarrelWithSurplus(helper, false);
+    }
+
+    /**
+     * Storage has 5 of the 6 planks for the barrel, and the log is only enough if the missing plank
+     * is taken from the surplus planks that are crafted for the slab dependency.
+     */
+    protected void testCraftBarrelWithSurplus(GameTestHelper helper, boolean rootFirst) {
+        testCraft(helper, new ItemStack(Items.BARREL), List.of("oak_planks", "oak_slab", "barrel"),
+                List.of(new ItemStack(Items.OAK_PLANKS, 5), new ItemStack(Items.OAK_LOG)),
+                List.of(new ItemStack(Items.OAK_SLAB, 4)), rootFirst, root -> {}, Blocks.CRAFTING_TABLE);
+    }
+
     /**
      * The barrel job uses all planks from storage, so planks for its slab dependency have to be crafted.
      */
