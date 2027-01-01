@@ -658,7 +658,7 @@ public class TestCraftingHelpers {
         IIngredientComponentStorage<ComplexStack, Integer> storage = new IngredientComponentStorageCollectionWrapper<>(contents);
         storage.insert(CB02_, false);
 
-        // The missing part is reserved as well, until it is crafted
+        // Only the available part is reserved, as the missing part is crafted separately
         IngredientCollectionPrototypeMap<ComplexStack, Integer> simulatedExtractionMemory = new IngredientCollectionPrototypeMap<>(IngredientComponentStubs.COMPLEX, true);
         Pair<List<ComplexStack>, MissingIngredients<ComplexStack, Integer>> inputs = CraftingHelpers.getIngredientRecipeInputs(
                 storage, IngredientComponentStubs.COMPLEX, createRecipeWithAlternatives(1, CA01_, CB01_), true,
@@ -667,7 +667,7 @@ public class TestCraftingHelpers {
         assertThat(inputs.getLeft(), equalTo(Lists.newArrayList(CB02_)));
         assertThat(inputs.getRight(), equalTo(new MissingIngredients<>(Lists.newArrayList(createMissingElement(CB03_, 1, CA03_, 3)))));
         assertThat(simulatedExtractionMemory.getQuantity(CA01_), equalTo(0L));
-        assertThat(simulatedExtractionMemory.getQuantity(CB01_), equalTo(3L));
+        assertThat(simulatedExtractionMemory.getQuantity(CB01_), equalTo(2L));
         assertThat(contents.getQuantity(CB01_), equalTo(2L));
     }
 
