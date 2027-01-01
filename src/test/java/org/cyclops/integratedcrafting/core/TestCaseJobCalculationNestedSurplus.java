@@ -17,8 +17,8 @@ import org.cyclops.integratedcrafting.api.crafting.RecursiveCraftingRecipeExcept
 import org.cyclops.integratedcrafting.api.crafting.UnknownCraftingRecipeException;
 import org.cyclops.integratedcrafting.ingredient.ComplexStack;
 import org.cyclops.integratedcrafting.ingredient.IngredientComponentStubs;
-import org.junit.Before;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
@@ -50,7 +50,7 @@ public class TestCaseJobCalculationNestedSurplus {
     private CraftingJobDependencyGraph craftingJobDependencyGraph;
     private Set<IPrototypedIngredient> parentDependencies;
 
-    @Before
+    @BeforeEach
     public void beforeEach() {
         recipeIndex = new RecipeIndexDefault();
         recipeIndex.addRecipe(RecipeHelpers.newSimpleRecipe(Lists.newArrayList(C_X), Lists.newArrayList(C_PART_A)));
